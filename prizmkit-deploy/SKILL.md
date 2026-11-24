@@ -1,215 +1,201 @@
 ---
 name: "prizmkit-deploy"
-description: "Capability-driven deployment and online-operations gateway for arbitrary projects and targets. Discovers project-native evidence and real tool capabilities, classifies semantic deployment capabilities as verified, dynamic, manual, or unsupported, then compiles a risk-gated plan or collaborates at human checkpoints. Handles deploy, status, health, bounded logs, restart, rollback, history, validate, diagnose, takeover, and interrupted-session resume without promising unattended automation. If the user says only 'ship it', clarify commit versus deploy first. (project)"
+description: "Deploy, verify, operate, repair, and roll back the current project across local, SSH server, container/Docker, or cloud hosting environments, plus optional post-deploy CI/CD or hot-reload setup. Use whenever the user asks to deploy, redeploy, promote, take over, inspect status/health/logs, restart, rollback, resume, or decommission an app, site, or API—including 「部署到测试/正式环境」「回滚上线」「查看线上健康和日志」「配部署 CI/CD」. Do not use for application feature coding, general unrelated server admin, or local Git commits (use prizmkit-committer), and clarify ambiguous 'ship it' requests when commit versus deploy is unclear."
 ---
 
-# PrizmKit Deploy — Capability-Driven Gateway
+# PrizmKit Deploy — Intent-First Fast-Path Gateway
 
-`/prizmkit-deploy` assesses and collaborates on deployment and online operations for the current project. It does not route by language, framework, controller, provider, tool, or operating-system name. Those names are evidence only.
+`/prizmkit-deploy` deploys and operates the current project through semantic capabilities proven from current project, target, tool, and official evidence. Product, provider, controller, language, framework, tool, and operating-system names are evidence, not protocol routes.
 
-**Universal means truthful assessment and collaboration, not guaranteed unattended automation.** A target can require login, MFA, browser approval, a manual action, or a capability the current environment cannot perform.
+Universal deployment means choosing the shortest truthful path for the observed target. It does not mean inventing unsupported commands or bypassing a human-only boundary.
 
 ## Scope
 
 Use this Skill for:
 
-- deploy and release requests;
-- status, health, bounded logs, restart, stop, rollback, and history;
-- configuration validation, diagnostics, and existing-deployment takeover;
-- authentication checkpoints and interruption recovery related to the current deployment.
+- first deployment, redeploy, release promotion, and existing-deployment takeover;
+- status, configured health, bounded logs, restart, stop, rollback, and history;
+- deployment validation, diagnostics, interrupted-operation resume, and decommission/forget intent;
+- optional post-success remote CI/CD or local continuous-development setup.
 
-Do not use it for unrelated application implementation, general server administration, or resources outside the current project and its necessary deployment dependencies. Assume one operator. Make no concurrent-write or locking guarantee.
+Do not use it for unrelated application implementation, general server administration, or resources outside the selected environment and its necessary deployment dependencies. If the user says only “ship it” without explicitly invoking this Skill, clarify commit versus deploy; explicit invocation means deploy.
 
-If the request is only “ship it,” clarify commit versus deployment. In a non-interactive run where that ambiguity cannot be resolved, return `BLOCKED`; never guess.
+Deployment verification is Release-and-target convergence, not a generic software-development lifecycle. A caller cannot add hidden planning, review, commit, or exhaustive unit/integration/contract/browser test prerequisites. Run only checks required by the selected project-native deployment/preflight controller or by target-appropriate deployment verification, unless the user separately requests broader development work. A selected immutable worktree Release does not require creating a Git commit.
 
-## Semantic Protocol
-
-The capability vocabulary is:
+## Invocation and Authority
 
 ```text
-discover, connect, authenticate, build, package, transfer, configure, migrate,
-release, start, stop, restart, rollback, status, health, logs, history, validate,
-diagnose, takeover
+/prizmkit-deploy               → deploy the project default environment
+/prizmkit-deploy <environment> → deploy the named environment
+/prizmkit-deploy plan          → discover and preview without writes
 ```
 
-Every applicable capability is `verified`, `dynamic`, `manual`, or `unsupported` and has evidence, preconditions, inputs, effects, risk, confirmation, execution, verification, and failure recovery. Read `${SKILL_DIR}/references/capability-contract.md` before classifying capabilities or deriving a plan.
+An existing Profile ID remains a compatible internal locator, but ordinary interaction uses environment names. Default to one deployable unit. Enable multiple units only when project-native configuration proves independent targets or lifecycles. When multiple environments exist, use the configured default environment; ask one target question only when no default exists and current evidence cannot identify one environment unambiguously.
 
-Operation set:
+Explicit deploy invocation authorizes the standard deployment envelope: project reads, build/package, project-declared dependency resolution, non-destructive native migration, candidate creation, start/restart, live handoff, minimum verification, bounded retry, exact old-release retirement, failed-candidate/temporary-resource cleanup, and the selected environment's internal Profile record update.
 
-```text
-deploy, status, health, logs, stop, restart, rollback, history, validate,
-diagnose, takeover, resume, cancel
-```
+User intent controls optional confirmation and backup policy for the selected operation. For quick deployment, no-confirmation intent, or equivalent wording, collect only information indispensable to identify the target, authenticate, choose the release source, bind the release, or resolve an otherwise unknowable effect. Continue bounded discovery, execution, repair, recovery, and verification until a terminal outcome. Keep progress updates concise and non-blocking, then notify the user of the final verified result.
 
-Authentication, login, MFA, browser approval, and other user actions are checkpoints inside an operation, not target routes.
+An explicit no-confirmation instruction satisfies any confirmation or effect decision already identified within the user's established authority; do not ask again. An explicit no-backup instruction creates no new data backup, snapshot, or retained application rollback copy for this operation. Preserve current live only until the desired candidate is proven, then retire exact superseded runtime after handoff. Leave unrelated pre-existing backups untouched unless the user explicitly requests their deletion. These instructions do not invent missing facts, choose whether uncommitted code is deployed, make unknown effects bounded, bypass target identity, or establish ownership the user has not demonstrated.
 
-## Managed Artifact Boundary
+Explicit permission to use local SSH credentials authorizes target-scoped use of configured SSH aliases, agent identities, and key files through the installed `ssh` executable. Do not ask whether to use them again. Let SSH consume the credential; do not read, copy, print, upload, or request the private-key value. This permission does not identify a missing destination, accept an unverified or changed host key, or authorize unrelated hosts.
 
-Prefer existing project-native deployment configuration. PrizmKit owns at most these two new artifacts:
+Do not ask for a second complete-plan confirmation for standard actions. Before returning `WAITING_USER`, exhaust bounded read-only discovery, unambiguous target resolution, configured non-interactive authentication, and every safe bounded forward action. Pause only when no safe automatic continuation remains and the next action requires:
 
-| Identity | Role | Write rule |
-|---|---|---|
-| `.prizmkit/deploy/deploy.json` | Sole local non-sensitive deployment record | Validate with `${SKILL_DIR}/references/deploy-record-schema.json` plus the semantic validator; atomically replace only after the applicable plan confirmation |
-| `prizmkit.deploy.json` | Optional version-controlled non-sensitive declaration | Create or modify only after showing an exact complete file preview and receiving explicit confirmation; validate with `${SKILL_DIR}/references/deployment-declaration-schema.json` plus the semantic validator |
+1. a release-source choice because tracked or untracked worktree changes exist;
+2. an identity or authentication action only the user can complete after established credentials have been tried;
+3. a target choice that remains absent, conflicting, or ambiguous after current evidence is inspected;
+4. an irreversible data effect not already accepted for this exact target and action, or a data effect that remains insufficiently bounded;
+5. a shared or unknown-ownership resource decision not already resolved within the user's established authority.
 
-Do not create a PrizmKit state, config, template, document, script, pending-input file, metadata file, or history file per language, framework, target, capability, phase, release, or event. Do not create local Secret storage. Secret values stay in user- or target-owned Secret systems; the local record and optional declaration store references and presence only.
+A missing Profile record, ordinary first deployment, selected-target connection, known bounded downtime, material work inside the standard envelope, or missing rollback mechanism does not create a confirmation. Disclose relevant effects while continuing. Privileged or global work outside the selected environment's established target boundary is an authorization/ownership decision and pauses before execution.
 
-The optional declaration is advisory evidence. It never proves that a tool is installed, authentication is current, the target is authorized, a command is safe, or deployment is approved.
+When SSH still cannot connect after bounded target-scoped discovery and use of authorized local credentials, diagnose the observed failure class before pausing. Report why connection failed, which non-sensitive binding was attempted, and exactly which destination, username, port, proxy/VPN, trusted host-key fingerprint, public-key registration, network rule, SSH service, or remote permission fact must change for future automatic access. Return one connection-enablement action, then retry and perform the server work yourself. Never ask the user to log into the server and run deployment commands on this Skill's behalf.
 
-### Managed Artifact Validation
+## Managed Artifacts
 
-Before trusting an existing managed artifact or accepting a complete write candidate, require both schema validation and semantic validation:
+Prefer project-native deployment configuration. PrizmKit owns only:
 
-1. validate the complete object with its matching Draft 2020-12 schema;
-2. run `python3 ${SKILL_DIR}/scripts/validate-deploy-artifact.py --kind <record|declaration> <path>` against the exact regular file without following a symlink;
-3. require exit zero and exactly `{"valid":true,"errors":[]}` before using managed fields or replacing/confirming the artifact;
-4. on failure, retain the original/candidate evidence, report only bounded error codes and JSON paths, and return `BLOCKED` before execution or `FAILED` after a confirmed live write as applicable.
+| Identity | Role |
+|---|---|
+| `prizmkit.deploy.json` | Optional version-controlled non-sensitive declaration index for Profile hints and policy |
+| `.prizmkit/deploy/profiles/<profile-id>.json` | One local non-sensitive current/result/recovery record per stable Profile |
 
-The shipped script is a read-only semantic companion, not a schema replacement. It checks duplicate keys, canonical project-relative paths, profile identity/references, the exact verification-layer set, success consistency, and forbidden sensitive/raw-output field shapes without displaying values. If either validation capability is unavailable, do not guess, drop unknown data, or accept the managed artifact.
+A missing Profile record means only that PrizmKit has not recorded this location. Resolve a provisional target from the explicit request, valid declaration and referenced native configuration, or one unambiguous project-native target. Inspect the target directly and derive the stable lowercase Profile ID after resolution. Do not pause merely because the record is absent or the target came from a valid declared default. Ask one target question only when no location resolves, multiple candidates remain, or target evidence conflicts. Absence never proves the target is empty; adopt observed current state instead of creating a duplicate deployment.
 
-### Sole-Record Update Policy
+Keep actual IP addresses, URLs, credentials, and dynamic endpoints out of Profile IDs and filenames. Use non-sensitive target references and fingerprints inside managed objects. File count grows only with declared environments, never with deployments, releases, phases, capabilities, history entries, or recovery events.
 
-For every confirmed `deploy.json` write:
+Validate either managed artifact through one read-only entry point: `python3 ${SKILL_DIR}/scripts/validate-deploy-artifact.py --kind <declaration|record> <path>`.
 
-1. read and validate the existing record without following a symlink or dropping unknown data;
-2. build one complete candidate, preserving fields not intentionally changed by the confirmed plan;
-3. update `current` only from verified live/release/health/rollback evidence, set the complete `latest_result`, append one concise redacted `history` summary, retain only the newest 50 summaries, and set or clear minimal `recovery` according to the terminal state;
-4. reject Secret-like values, raw command output, full logs, duplicate profile identities, and dangling profile references;
-5. write the complete candidate to a temporary regular file in the same directory, run its schema and semantic validations, close it, atomically replace the record, then read back and repeat both validations against exact content;
-6. if replacement or read-back validation fails, return `FAILED`, report target-live/local-record-stale when applicable, and rediscover target state before any repair.
+The validator loads the matching shipped JSON Schema, applies structural and semantic checks, and for a Profile record requires `<path>` to end in `<profile.id>.json`. Use managed fields only when validation passes. On failure, preserve the rejected candidate and actual target state; never replay or roll back deployment work merely to repair a record. Profile record writes are part of the standard deploy envelope. Modifying the optional version-controlled declaration remains an explicit project-file request.
 
-Trimming the bounded new-record history is part of this disclosed update policy; it never deletes or alters legacy evidence. This atomic replacement contract assumes one operator and makes no concurrent-write claim.
+When legacy `.prizmkit/deploy/` evidence exists, read `${SKILL_DIR}/references/legacy-migration.md`. Preserve uncertain evidence and stop legacy writers.
 
-When an existing `.prizmkit/deploy/` directory contains legacy artifacts, read `${SKILL_DIR}/references/legacy-migration.md` before any managed write. Preserve uncertain evidence and stop all legacy write patterns.
+Secret values stay in user- or target-owned Secret systems. Managed artifacts contain only names, external source references, and presence states. Never persist raw command output or full logs.
 
-## Workflow
+## Deployment Unit, Environment, and Fast Path
 
-### 1. Normalize Intent and Boundary
+Default to one deployable unit and resolve its environment from the explicit request, the valid declared default, one project-native default, or one unambiguous observed target.
 
-1. Resolve one operation from the operation set.
-2. Bind the current project root and requested target/profile. Reject traversal into unrelated projects or infrastructure.
-3. Separate read-only discovery from possible writes.
-4. For a real-resource test request, stop ordinary flow and apply `${SKILL_DIR}/references/real-resource-test-policy.md`.
-5. If `deploy.json` exists, run its schema and semantic validations before using any field. Unknown schema versions, malformed objects, unsafe paths/references, incomplete terminal evidence, or Secret-like values block managed writes; do not “repair” by dropping unknown data.
+Read `${SKILL_DIR}/references/fast-path-selection.md` after resolving the operation and candidate environment. Select the smallest controller supported by current evidence, then load only the matching playbook:
 
-No-argument behavior: assess a deploy if target evidence exists; otherwise perform read-only discovery and return `WAITING_USER` with the missing non-secret target decision. A no-argument invocation is not plan confirmation.
+- project-native command or controller → `${SKILL_DIR}/references/playbook-project-native.md`
+- repository-hosted deployment → `${SKILL_DIR}/references/playbook-repository-hosted.md`
+- image or multi-service container deployment → `${SKILL_DIR}/references/playbook-container.md`
+- direct remote machine, process supervisor, or reverse-proxy handoff → `${SKILL_DIR}/references/playbook-remote-runtime.md`
+- no specialized match → `${SKILL_DIR}/references/playbook-generic-fallback.md`
 
-### 2. Discover Evidence Read-Only
+Products and tools are evidence examples, not protocol identifiers. Existing project-native coordination decides whether multiple units deploy together or independently.
 
-Read only what is needed:
+A cloud server, virtual machine, or directly managed host remains a direct remote-runtime target when project evidence establishes shell access. On that path, use the installed `ssh` executable as the default connection transport. A provider dashboard does not reclassify the machine as repository-hosted deployment. Do not use browser automation or a web terminal as a substitute for SSH to transfer a Release, execute deployment commands, or inspect runtime state. Browser automation is eligible only for an exact authoritative control-plane operation when no project-native command, API, CLI, or SSH path can perform that operation; it never bypasses identity or authentication boundaries.
 
-- project-native manifests, build/release/runtime configuration, health definitions, deployment files, and source references needed to identify commands and ports;
-- the sole local record and optional declaration, if present and valid;
-- target facts supplied by the user or observed through proven read-only inspection;
-- installed-tool version/help/capability output and current authentication identity, using non-mutating probes;
-- official documentation for the detected language, framework, target, and tool versions when dynamic derivation is needed.
+## AutoDeploy Workflow
 
-Record evidence origin, observation, freshness, and whether it was read directly or user-supplied. A filename or target label alone is not proof. Respect actual connection and service ports; never substitute a conventional or fixed port.
+### 1. Resolve Unit and Environment
 
-Do not expose Secret values discovered in files, command output, environment, URLs, headers, or logs. Retain only a Secret name/reference and presence state.
+1. Treat the project as one deployable unit unless project-native evidence proves multiple independent units.
+2. Resolve the explicit or configured default environment automatically.
+3. Inspect one unambiguous target before creating an internal Profile record.
+4. Ask one environment/target action only when no unique target resolves.
 
-### 3. Build the Capability Matrix
+Profile records remain internal state caches. Existing unified deployment controllers preserve their coordination boundary; otherwise independent units remain independent. When the same environment already has recoverable work, attach to or resume it instead of creating a second candidate.
 
-Use the capability contract to classify every capability required by the operation:
+### 2. Observe Current and Select a Fast Path
 
-- prefer a verified recipe only when its complete evidence fingerprint still matches;
-- otherwise derive a dynamic plan only from current project evidence, real installed-tool capability, and official documentation;
-- use `manual` when a human must act, and state the exact action plus revalidation;
-- use `unsupported` when evidence or executable capability is absent, and report the gap and safe alternatives.
+Read only the project-native files and target observations needed to establish:
 
-Dynamic is not a weaker safety mode. Dynamic, verified, and mixed plans pass the same policy and confirmation gates. Never turn guidance copied from memory or an unofficial example into executable evidence.
+- current source/release and the environment policy's latest allowed release;
+- actual target identity, authorization, live selector, runtime units, and configured health;
+- exact project-owned candidates, rollback releases, superseded units, failed attempts, temporary resources, and orphans;
+- persistent/shared dependencies that must not be retired;
+- project-native reports or immutable artifacts that can be reused;
+- selected commands and material child effects through an executable, target-native, or human boundary.
 
-### 4. Choose Read-Only Execution or Compile a Plan
+Use `fast-path-selection.md` to select one evidence-backed controller and load only the implicated playbook. Current target and project-native control-plane evidence outrank the local Profile summary. Reconcile drift from observed state. Do not expose Secret values or substitute conventional ports/endpoints for observed configuration.
 
-Read-only, project-scoped discovery, status, health, bounded logs, history, validation, and diagnostics may execute directly when every selected command is proven read-only. Report their evidence without mutating the target or local record.
+Read `${SKILL_DIR}/references/capability-contract.md` when selecting or deriving an action.
 
-A diagnostic command that may write, restart, install, repair, rotate, prune, migrate, or change authentication is not read-only and must enter the plan.
+### 3. Bind Desired Release
 
-For deploy or any mutating operation, read `${SKILL_DIR}/references/policy-and-execution.md` and compile the complete immutable plan. Every step must contain:
+Fix one desired release for the operation:
 
-```text
-capability, availability, evidence, preconditions, inputs, effects, risk,
-confirmation, execution, verification, failure_handling, idempotency, retry,
-unknown_outcome_inspection
-```
+1. use the environment policy's latest eligible immutable project artifact when available;
+2. otherwise, when the worktree is clean, use the current committed revision;
+3. when the worktree is dirty, return one `WAITING_USER` release-source action with mutually exclusive choices: current worktree, current commit, or stop;
+4. when current worktree is selected, create a bounded immutable build input with a content identity, exclude ignored files and Secrets, and do not create a Git commit.
 
-Bind the plan to project root, target identity, release input, ordered steps, command arguments/actions, effects, and risk. Show the complete plan before requesting confirmation. A request to deploy is not itself confirmation of the compiled plan; silence, an old approval, or approval of a different plan is not confirmation.
+Keep the desired release fixed through retries and recovery. When current and desired are the same release and required minimum health passes, report the same release as converged and run no material build, package, release, or restart.
 
-### 5. Apply Confirmation Policy
+### 4. Converge
 
-- **Direct:** proven read-only, project-scoped actions.
-- **Complete-plan confirmation:** ordinary reversible writes, including the planned atomic local-record update.
-- **Dedicated confirmation:** project/source file creation or modification; privileged/global or compatibility-sensitive install/upgrade; destructive or irreversible migration; shared infrastructure; plan expansion; replay after an unknown write outcome; or deployment without reliable rollback.
+Read `${SKILL_DIR}/references/policy-and-execution.md` before a write or material action. Repeatedly:
 
-A missing rollback mechanism does not automatically block deployment. Continue only after an exact dedicated risk-acceptance confirmation that identifies live-state risk and manual recovery. Store the fact and scope of confirmation, never credentials or unrelated conversation.
+1. compute the current → desired difference;
+2. choose the smallest evidence-supported next action;
+3. activate only the conditional Gates implicated by that action;
+4. execute once, then allow at most two evidence-supported repair rounds for that failing step;
+5. observe the result before selecting another action.
 
-Any changed target, command, argument, input, effect, scope, evidence assumption, or risk invalidates confirmation. Compile and preview a new plan.
+Each repair round starts from fresh target observations. Do not repeat the same action after the same failure unless new evidence changes its preconditions or executable shape.
 
-### 6. Execute with Progress and Human Checkpoints
+For redeploy, preserve the proven old live release until the candidate passes its handoff boundary. After handoff, retain the bounded rollback set and retire exact superseded, failed, temporary, and orphaned project-owned runtime resources. Persistent/shared dependencies are never superseded merely because application code changed.
 
-Execute the confirmed plan in order. Before each step, recheck preconditions and confirmation validity. Report the capability, step state, and bounded evidence; do not promise a universal duration.
+Ordinary failure uses forward progress: diagnose, repair project-owned deployment configuration, restart, or redeploy the same desired release within the two-round repair budget. A temporary return to an old release protects availability but does not change desired or count as success.
 
-- Never silently install, upgrade, overwrite, delete, expand scope, or replay a write.
-- Only proven read-only or idempotent operations may use the plan's bounded retry.
-- On timeout/disconnect after a possible write, mark the outcome unknown and inspect before replay.
-- Analyze every database migration for reversibility, locking/downtime, data impact, backup/restore evidence, sequencing, and recovery conditions.
-- Bound logs by time and/or line count and redact before display or persistence.
+### 5. Verify and Record
 
-For login, MFA, browser approval, or manual action:
+Use the Profile's configured verification when present; otherwise require the minimum target-operation, expected runtime/release identity, intended live state, and bounded startup evidence available for that target. Do not invent a fixed health endpoint. Read `${SKILL_DIR}/references/verification-and-recovery.md` only when those observations cannot directly establish ordinary success or when failure, unknown outcome, rollback, interruption, or resume handling applies.
 
-1. stop before dependent execution;
-2. report `WAITING_USER` and the exact non-secret action;
-3. store only the plan digest, last proven step, minimal confirmation receipts, pending checkpoint, and bounded observations in `deploy.json` when that write was confirmed;
-4. after the user acts, revalidate target identity, authentication/authorization, capability evidence, and the expected postcondition;
-5. resume only if the immutable plan still matches; otherwise compile a new plan.
-
-`cancel` stops future steps, performs only already-confirmed safe cleanup, records residual resources, and returns `CANCELLED`.
-
-### 7. Verify, Recover, and Report
-
-Read `${SKILL_DIR}/references/verification-and-recovery.md` before deciding an outcome. Check every applicable layer:
-
-1. command or target-control result;
-2. process, service, container, or release state;
-3. configured health boundary;
-4. external URL;
-5. bounded startup logs.
-
-Each layer is `PASSED`, `FAILED`, `INACCESSIBLE`, or `NOT_APPLICABLE`. Inaccessible and inapplicable are not passes. A required failed or inaccessible layer prevents `SUCCEEDED`; command exit alone is never sufficient.
-
-On failure or interruption, observe current state before action. Offer rollback only when the rollback mechanism and target release are verified. Without verified rollback, report live state, residual resources, and manual recovery explicitly.
+Success requires the desired release live and the Profile converged. Write one concise result to that Profile record. A record-write problem never authorizes replaying a deployment; report the actual target state and rediscover before record repair.
 
 Terminal status is exactly one of:
 
 ```text
-SUCCEEDED, FAILED, BLOCKED, WAITING_USER, CANCELLED
+SUCCEEDED, WAITING_USER, FAILED
 ```
 
-## Secret and Output Rules
+`WAITING_USER` is resumable and contains exactly one non-sensitive `next_actions` entry matching `recovery.pending_action.action`. Never return multiple user actions. Use `FAILED` only when no safe continuation exists or the user stops the operation.
 
-Before display or persistence, redact credentials in URLs, authorization headers, tokens, keys, cookies, connection strings, environment assignments, and user-identified sensitive patterns. Prefer omission over masking when context is unnecessary. Do not persist raw command output or full logs.
+### 6. Offer Automation
 
-The final result includes:
+After deployment has already reached `SUCCEEDED`, detect existing project-native automation and classify the controller/target boundary from observed evidence rather than the Profile ID or environment label. When no suitable automation exists, include one concise recommendation in the terminal success result:
+
+- for a remote environment backed by a GitHub repository, offer a GitHub Actions CI/CD setup with project-appropriate push, tag/release, or manual trigger policy;
+- for another remote repository, offer only an equivalent supported by current project/host evidence;
+- for a local environment, offer project-native watch/hot reload, incremental restart, container sync/watch, or a lightweight commit-triggered local deploy.
+
+Automation setup is optional and separate from the completed deployment. In ordinary interaction, the user may accept the recommendation as a new optional operation after deployment succeeds. A decline or setup failure does not change `SUCCEEDED`. Do not create a PrizmKit automation-state file; detect automation from project-native workflow/config evidence. Credentials remain in the repository host or target Secret system.
+
+For quick or no-confirmation deployment, do not turn automation into another question. Always provide the one non-blocking recommendation when suitable automation is absent.
+
+## Output
+
+Report:
 
 - terminal status and operation;
-- target/profile and live state;
-- release identity, if established;
-- rollback availability;
-- every verification layer and evidence boundary;
-- residual resources and partial effects;
-- local-record update result;
-- recovery guidance and relevant next operations.
+- selected environment and target reference, plus the internal Profile record result when one exists;
+- for failed SSH access, the observed failure class, attempted non-sensitive binding, exact missing connection fact or durable server/cloud configuration change, and one retry action;
+- desired and actual live release;
+- concise verification observations and residual resources;
+- rollback availability without treating it as required approval;
+- one exact recovery action for `WAITING_USER`, or the evidence-backed failure reason;
+- one non-blocking automation recommendation after successful convergence when suitable automation is absent.
 
-If the live change succeeded but a required health check or local-record update failed, return `FAILED` and describe the actual live state. Never label partial completion as success.
+Bound and redact all output. A command exit, queued control-plane request, healthy old release, or completed rollback is not proof that the desired deployment succeeded.
 
-## Reference Loading
+## Interaction Examples
 
-Load only what the current operation needs:
+- Clean worktree plus configured default environment: resolve the environment, deploy, repair if needed, verify, and return `SUCCEEDED` without a blocking question.
+- Dirty worktree: return one action such as “Choose this deployment's Release source: current worktree, current commit, or stop.” Resume the same operation from the selected source.
 
-- capability assessment or dynamic derivation → `${SKILL_DIR}/references/capability-contract.md`
-- local record read/write → `${SKILL_DIR}/references/deploy-record-schema.json` and `${SKILL_DIR}/scripts/validate-deploy-artifact.py`
-- optional declaration preview/write → `${SKILL_DIR}/references/deployment-declaration-schema.json` and `${SKILL_DIR}/scripts/validate-deploy-artifact.py`
-- first use with legacy evidence → `${SKILL_DIR}/references/legacy-migration.md`
-- any mutating plan → `${SKILL_DIR}/references/policy-and-execution.md`
-- verification, failure, rollback, interruption, or resume → `${SKILL_DIR}/references/verification-and-recovery.md`
-- any proposed external-resource test → `${SKILL_DIR}/references/real-resource-test-policy.md`
+## Conditional Reference Loading
+
+Load only the branch needed now. The controller branch and matching playbook are selected in §Deployment Unit, Environment, and Fast Path.
+
+- action derivation or evidence conflict → `${SKILL_DIR}/references/capability-contract.md`
+- write, material work, migration, redeploy, dependency, promotion, or automation setup → `${SKILL_DIR}/references/policy-and-execution.md`
+- success cannot be established directly, or failure, unknown outcome, rollback, interruption, or resume applies → `${SKILL_DIR}/references/verification-and-recovery.md`
+- Profile record read/write → `${SKILL_DIR}/references/deploy-record-schema.json` through the single artifact validator
+- declaration read/write → `${SKILL_DIR}/references/deployment-declaration-schema.json` through the single artifact validator
+- existing legacy evidence → `${SKILL_DIR}/references/legacy-migration.md`
+- an explicitly requested real external-resource test rather than an ordinary selected-environment deployment → `${SKILL_DIR}/references/real-resource-test-policy.md`

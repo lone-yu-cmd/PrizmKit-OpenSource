@@ -1,170 +1,168 @@
-# Deployment Policy and Execution Contract
+# Deployment Policy and Execution
 
-Use this contract for every deploy or mutating online operation, regardless of whether its capabilities are verified, dynamic, manual, or mixed. It also determines when an apparently read-only request must become a mutating plan.
+Use this reference for a deployment write, material producer, migration, redeploy, promotion, dependency change, decommission, or optional automation setup. The selected action comes from the capability contract; this reference owns execution and conditional Gate policy.
 
-## Side-Effect Classification
+## Invocation Policy
 
-| Class | Examples by effect | Policy |
-|---|---|---|
-| `read_only` | Project-native file reads, non-mutating capability/version/auth identity probes, status, configured health reads, bounded logs, history, validation, bounded diagnostics | May run directly when proven project-scoped and read-only. Do not update the local record as a side effect. |
-| `reversible_write` | Create a release with verified cleanup, start/restart a project unit, update sole local record, apply project-scoped target configuration with verified restore | Show one complete immutable plan and obtain explicit confirmation before any step. |
-| `high_impact` | Project/source file change, privileged/global or compatibility-sensitive dependency change, shared infrastructure, traffic/data-affecting change, plan expansion, unknown-outcome replay, no reliable rollback | Obtain the complete-plan confirmation plus a dedicated confirmation at the exact boundary. |
-| `destructive` | Irreversible migration, data/resource deletion, overwrite without verified restore, destructive rollback | Obtain a dedicated confirmation identifying exact data/resources and recovery; refuse when impact cannot be bounded. |
+An explicit deploy invocation authorizes the selected Profile's standard deployment envelope. Show a compact execution summary for awareness, then continue without asking the user to approve the same ordinary plan again.
 
-A command name, “dry-run” flag, target label, or recipe classification does not prove read-only behavior. Inspect documented effects and actual tool capability.
+`deploy plan` is read-only. It reports the selected Profile, observed current state, latest allowed desired release, expected actions, downtime/data/rollback/resource/cleanup effects, verification, and optional automation opportunity without performing writes.
 
-## Immutable Plan
+The standard envelope covers project-owned, bounded actions needed to build/package, resolve project-declared dependencies, apply non-destructive native migrations, create a candidate, start/restart, hand off live traffic, verify, retain bounded rollback when not explicitly declined, retire exact old runtime resources, clean failed/temporary resources, and update the selected Profile record.
 
-The complete preview has one `plan_id` and a Secret-free digest over:
+For a selected directly managed remote machine, connecting and running bounded project-scoped actions through the established SSH destination are part of that standard envelope. Do not ask for another confirmation merely because the next executable is `ssh`; use established non-interactive credentials first. Explicit permission to use local SSH credentials authorizes the installed SSH client to consume the selected target's configured alias, agent, and key files without another question, but never authorizes reading or exposing private-key values. A missing Profile record or ordinary first deployment also does not create a checkpoint when one non-conflicting target resolves from current evidence.
 
-- current project root and project/revision evidence;
-- target profile, endpoint/connection identity, environment, and actual observed ports;
-- requested operation and release/artifact identity;
-- all capability descriptors and ordered steps;
-- project/user dependencies and installed versions;
-- database/data analysis;
-- health boundary and verification layers;
-- rollback reference or explicit no-rollback state;
-- retry ceilings, human checkpoints, cleanup, and residual-resource policy;
-- local-record and optional project-file effects.
+### User Intent and Fast Completion
 
-Do not include Secret values in the digest input or preview. Bind only Secret names and external source references.
+Treat explicit user constraints as operation policy. A quick or no-confirmation deployment collects only indispensable missing facts and keeps progressing through bounded deployment, repair, recovery, and verification until a terminal result. Effects summaries and progress updates remain concise and non-blocking; they do not become approval gates.
 
-Every ordered step contains every field below:
+An explicit no-confirmation instruction satisfies already-identified confirmation and effect decisions within the user's established authority. Do not ask the same decision again. The instruction does not supply a missing target or authentication fact, establish unknown ownership, or make an unknown or unbounded effect safe.
 
-| Field | Required content |
+An explicit no-backup instruction overrides default rollback retention for this operation. Create no new data backup, snapshot, or retained application rollback release. Keep proven current live through candidate proof and handoff, then retire exact superseded application runtime. Leave unrelated pre-existing backups and snapshots untouched unless the user explicitly requests their deletion. For a fully identified, bounded data action, no-backup intent records acceptance of the disclosed no-backup consequence and resolves that Data Gate decision without another question.
+
+If a project-native tool or enforced target policy makes no-backup execution impossible, do not silently create a backup. Return exactly one `WAITING_USER` action naming the single conflict that must be resolved. Unknown or insufficiently bounded data effects remain unresolved because no-backup intent cannot supply missing effect evidence.
+
+Exhaust bounded automatic discovery, target resolution, configured non-interactive authentication, and every safe bounded forward action before pausing with one exact `WAITING_USER` action. Pause only for:
+
+1. an identity or authentication action that only the user can complete after established methods have been attempted;
+2. a target choice still absent, ambiguous, or conflicting after current evidence is inspected;
+3. an irreversible data effect not already accepted for the exact target and action, or data impact that cannot be bounded safely;
+4. a shared or unknown-ownership resource decision not already resolved within the user's established authority.
+
+Known bounded downtime, material work inside the standard envelope, and missing reliable rollback are disclosed while execution continues; they do not create another approval. Privileged/global work not already established by the selected target boundary is treated as an authorization or shared-ownership decision rather than silently executed.
+
+## Effect and Resource Policy
+
+Read-only project-scoped observations may run directly when their selected command is known, output is bounded, and no durable cache, temporary resource, material traffic, or charge is created.
+
+Resource impact has three values:
+
+| Impact | Policy |
 |---|---|
-| `capability` | Semantic capability name. |
-| `availability` | `verified`, `dynamic`, `manual`, or `unsupported`. |
-| `evidence` | Bounded origin/observation/method/freshness facts supporting this exact step. |
-| `preconditions` | Rechecked immediately before execution. |
-| `inputs` | Non-sensitive values and Secret references, with source and identity. |
-| `effects` | Files, runtime units, releases, data, traffic, network, credential, cost, and residual resources affected. |
-| `risk` | `read_only`, `reversible_write`, `high_impact`, or `destructive`, plus reason. |
-| `confirmation` | `none`, `complete_plan`, and/or exact dedicated reason(s). |
-| `execution` | Complete executable/arguments, target-native action, or human action; target and working directory are explicit. |
-| `verification` | Required and optional observable postconditions. |
-| `failure_handling` | Stop, cleanup, inspection, rollback offer, and manual recovery behavior. |
-| `idempotency` | `proven`, `not_idempotent`, or `unknown`, with evidence. |
-| `retry` | Maximum attempts, retryable conditions, backoff/stop condition, and no-retry conditions. |
-| `unknown_outcome_inspection` | Proven read-only observation that distinguishes applied/not-applied/indeterminate before replay. |
+| `negligible` | Small bounded observation with no durable material output; execute directly. |
+| `material` | Finite build, test, cache, transfer, provider, or temporary-resource work; execute inside one internal aggregate budget without another confirmation. |
+| `unbounded` | A material dimension, repetition, ownership, cleanup, or stop boundary is unknown; reduce to a finite action or request one human decision. |
 
-An unsupported required step makes the plan non-executable. A manual step is a human checkpoint and does not disappear from the order.
+A material budget covers aggregate attempts rather than resetting per retry. Establish enough controller/target capacity, timeout/attempt limits, owned temporary outputs, cleanup, and stop thresholds to prevent uncontrolled work. Do not free capacity by pruning unowned, global, persistent, or shared resources.
 
-Confirmation applies only to the exact digest. A changed command, argument, target identity, project revision, release input, effect, risk, dependency, migration, verification boundary, rollback state, or added step creates a new plan and invalidates prior confirmation.
+### Material Resource Lifecycle
 
-## Confirmation Matrix
+Build, package, verification, and rehearsed candidate actions can create or enlarge producer caches, generated output, temporary candidates, and release artifacts beyond the selected environment's runtime. A successful command exit and an empty runtime inventory do not prove the material postcondition.
 
-| Trigger | Confirmation required | Evidence shown before confirmation |
-|---|---|---|
-| Proven read-only and project-scoped | `none` | Target and bounded read effects |
-| Ordinary reversible writes | `complete_plan` | Entire ordered plan, effects, verification, rollback/cleanup, and digest |
-| Create or modify `prizmkit.deploy.json` or another project/source file | `PROJECT_FILE_CHANGE` | Exact complete file preview/diff, path, ownership, and rollback |
-| Privileged/global or compatibility-sensitive install/upgrade | `PRIVILEGED_OR_GLOBAL_DEPENDENCY` | Exact dependency/version/source, privilege, compatibility, target scope, effects, and uninstall/restore path |
-| Destructive or irreversible data migration | `DESTRUCTIVE_OR_IRREVERSIBLE_MIGRATION` | Exact migration, affected data, reversibility, locks/downtime, backup/restore evidence, and stop point |
-| Shared infrastructure or resource | `SHARED_INFRASTRUCTURE` | Exact shared resource, owners/consumers, traffic/cost/blast radius, and restore plan |
-| New scope or changed immutable plan | `PLAN_EXPANSION` | Complete replacement plan and change summary; old confirmation is void |
-| Possible prior write with unknown outcome | `UNKNOWN_WRITE_REPLAY` | Read-only inspection result, duplicate/replay effects, and exact replay action |
-| Deployment without verified rollback | `NO_RELIABLE_ROLLBACK` | Live-state risk, failure effects, residual resources, and manual recovery procedure |
+> Before running any selected action that may create or enlarge material resources, inspect the action and its material project-native children to identify every generated output, cache, runtime, service, artifact, candidate, persistent dependency, shared resource, and indirect producer effect. For each result, determine from current evidence whether it is a required deliverable, a useful and bounded reusable result, a persistent or shared resource outside cleanup ownership, or an exact project-owned temporary, failed, superseded, duplicate, or obsolete result. Reuse valid outputs and treat all retries and repairs as one operation so repeated execution does not accumulate retained copies. After success, failure, cancellation, timeout, or interruption, re-observe actual state, remove every safely owned result that should not remain, preserve persistent, shared, and unproven resources, and verify the complete residual state across all resource classes. Never infer complete cleanup from one empty runtime inventory, never use broad cleanup to manufacture capacity, and never report success while an unintended or unbounded material residual remains.
 
-A dedicated confirmation supplements, not replaces, complete-plan confirmation. Capture the user's actual affirmative response and exact plan/reason scope in the active interaction. For interruption recovery, persist only a non-sensitive receipt containing confirmation kind, matching plan digest, and confirmation time; never persist unrelated conversation or Secret values. A request to deploy, initial feature request, silence, elapsed time, earlier approval, or approval of a different digest is not confirmation.
+Do not run a material producer when current project-native evidence already covers the same source/release, toolchain, target assumptions, and required scope. Run the least expensive missing producer at most once for that binding. A changed binding starts a newly observed current→desired decision; it does not justify automatic repeated full rings.
 
-If confirmation is unavailable in a non-interactive run, stop before the action with `WAITING_USER`, persist only confirmed minimal recovery context, and state the exact decision needed.
+## SSH Execution Boundary
 
-## Dependencies and Installation
+For each selected SSH action, preserve the verified destination, authentication identity, proxy path, host-key evidence, and project-owned working boundary used during discovery. Execute the smallest exact remote command needed for the current difference, with bounded connection/action time and output. Reuse one proven connection binding across observation, transfer, write, and verification instead of silently changing users or endpoints between steps.
 
-1. Read project-native dependency/runtime declarations and lock/version files.
-2. Distinguish project-local, user-local, target-local, global, and privileged dependencies.
-3. Inspect actual installed versions and capabilities read-only.
-4. Prefer the project's declared package/dependency mechanism and pinned compatibility.
-5. Include every install, upgrade, source, version, scope, write, service restart, and restore path in the plan.
-6. Obtain `PRIVILEGED_OR_GLOBAL_DEPENDENCY` confirmation for privileged/global or compatibility-sensitive changes.
-7. Never silently install, upgrade, replace, remove, or select a guessed/wildcard version.
-8. Never transfer a controller-built dependency directory across systems unless project-native evidence explicitly establishes artifact portability and the confirmed package contract includes compatibility/integrity verification. Prefer reproducible target-compatible artifacts or target-native dependency resolution.
+When local credential use is authorized, perform target-scoped discovery through the SSH client: resolve the selected destination's effective configuration, inspect available agent public-key fingerprints when relevant, and let SSH select its configured key files. Do not open private-key files to obtain their contents, enumerate unrelated host aliases or keys, or print local credential paths in the result.
 
-A missing tool can make a capability `manual` or `unsupported`; it is not permission to install it.
+Do not pass Secret values in command arguments, print private-key material, start a broad remote inventory, or bypass host-key verification. Attempt one bounded non-interactive connection with the established SSH configuration before deciding authentication cannot complete; continue immediately when it succeeds. If it fails, preserve bounded safe diagnostics and classify whether the cause is unresolved destination, name resolution, timeout/no route, connection refusal, host-key trust/conflict, unavailable local key/agent, public-key denial, SSH service policy, or connected-user authorization. Only then return one exact `WAITING_USER` connection-enablement action when user input is unavoidable. State the exact missing server fact or cloud/server configuration change needed for durable automatic access, then retry and perform the server work through SSH; never ask the user to log in and run deployment commands. If the target key or destination differs from established evidence, treat it as an identity conflict rather than a transient retry. After a disconnect during a possible write, use the same verified SSH destination to inspect actual state before considering replay.
 
-## Secret, Log, and Diagnostic Policy
+## Current → Desired Loop
 
-- Secret values remain in user/target-owned Secret systems. Plans contain names and source references only.
-- Never print or persist credentials in URLs, authorization headers, tokens, keys, cookies, connection strings, environment assignments, command arguments, or raw diagnostic output.
-- Before display, redact recognized credential syntax and user-identified sensitive patterns. Omit unnecessary lines rather than retaining masked copies.
-- Logs and diagnostics specify project-owned source, purpose, time range and/or line limit, filters, and redaction. Default to the smallest useful bounded window; do not stream indefinitely.
-- Do not run broad process, filesystem, network, account, or infrastructure inventory when a project-scoped observation answers the question.
-- If redaction cannot be made reliable, do not display or persist the content; provide a manual inspection checkpoint.
+For one selected environment and its internal Profile record:
 
-## Database and Persistent-Data Gate
+1. Observe authoritative target state, project revision, automation, live selector, owned resources, persistent/shared dependencies, and existing reusable evidence.
+2. Bind the Profile policy's latest eligible desired release and keep it fixed for this operation.
+3. If the same release is already live and required minimum health passes, perform no material build/package/release/restart action.
+4. Compute the remaining difference and choose the smallest proven next action.
+5. Activate only the Resource, Supersession, Data, Shared Resource, Human Checkpoint, or Unknown Outcome Gate that applies.
+6. Execute once within its aggregate budget, then observe before selecting another action.
+7. Continue until desired is live and the Profile inventory converges, or until one human action/no safe continuation remains.
 
-Before any migration or data-affecting release step, report:
+When an active recoverable operation already targets the same Profile and desired release, attach to or resume that operation instead of creating another candidate. Different Profiles may progress independently; do not use one Profile's current/recovery as another Profile's state.
 
-1. exact migration identity and target data store;
-2. forward and reverse operations, or why reverse is impossible;
-3. tables/collections/files/queues and estimated data transformation/loss impact;
-4. lock level, downtime/online behavior, duration uncertainty, and traffic sequencing;
-5. compatibility window between old/new code and old/new schema;
-6. backup identity, completion, restore procedure, and restoration verification;
-7. expand/contract or other safer alternative when available;
-8. stop conditions, unknown-outcome inspection, and recovery owner.
+The target control plane and actual workload state outrank the Profile record. Reconcile drift before writing. A target-fingerprint mismatch or unexplained ownership conflict requires one target/ownership decision.
 
-A migration tool reporting success does not prove data correctness. Verify schema/state and application health. Destructive or irreversible migration requires `DESTRUCTIVE_OR_IRREVERSIBLE_MIGRATION` confirmation. Never suppress a target/tool's own safety prompt.
+## Supersession Gate
 
-## Network and Shared Infrastructure
+When a current deployment exists, inventory exact live, candidate, rollback, superseded, failed, temporary, and orphaned project-owned units plus the live selector. Separate persistent data and shared dependencies before retirement.
 
-Use actual observed connection and service ports. Distinguish controller-side connection endpoints from target-side application/listener endpoints. Do not infer ports from a platform label or fixed recipe.
+Prefer an evidence-supported candidate/handoff transition:
 
-Any routing, certificate, firewall, load-balancer, domain, shared network, shared storage, shared database, or shared runtime change lists affected consumers and requires `SHARED_INFRASTRUCTURE` confirmation when it can affect another workload. General hardening or unrelated server administration is out of scope.
+1. keep the proven old live release;
+2. create desired candidate without disturbing it;
+3. run candidate pre-handoff checks;
+4. switch the supported live/traffic selector;
+5. verify desired through the actual live path;
+6. unless the user explicitly requested no backup or rollback retention, retain the Profile's bounded rollback set; when neither project-native nor Profile policy defines one, retain one verified previous release if the target supports it, otherwise disclose rollback absence and continue without another confirmation;
+7. retire exact superseded, failed, temporary, and orphaned runtime resources;
+8. observe the converged inventory.
 
-## Operation Parity
+Use in-place replacement only when the target lacks coexistence and its downtime/data effects are known. Missing rollback alone does not pause, but irreversible data or unknown/shared effects do.
 
-Every intent uses the same capability, planning, confirmation, and verification contracts:
+Candidate failure before handoff preserves old live and cleans exact candidate resources.
 
-| Operation | Minimum behavior |
-|---|---|
-| `deploy` | Discover/validate; compile all build/package/transfer/configure/migrate/release/start/health dependencies that evidence requires. |
-| `status` | Observe current release/runtime state read-only; report inaccessible layers. |
-| `health` | Execute configured health boundary read-only and preserve required/optional distinction. |
-| `logs` | Read a bounded redacted project-owned window. |
-| `stop` | Observe the current project-owned unit, confirm the stop effects and rollback/start recovery, stop only that unit, and verify the intended offline/live state. |
-| `restart` | Observe current unit, confirm reversible write, restart only that unit, verify runtime/health/log layers. |
-| `rollback` | Verify rollback reference and current live state, confirm effects, restore, then run full applicable verification. |
-| `history` | Read concise bounded local and target-native release evidence without writing event files. |
-| `validate` | Check evidence, configuration, capability prerequisites, policy, and rollback without deployment writes. |
-| `diagnose` | Gather bounded read-only evidence; compile a new plan before any repair. |
-| `takeover` | Discover ownership/conflicts/backups/coexistence; dedicated confirmation applies to shared or non-owned changes. |
-| `resume` | Rediscover and compare evidence/digest before continuing; never assume the prior process completed nothing. |
-| `cancel` | Stop future actions and perform only already-confirmed safe cleanup; report residual resources. |
+After handoff, a required verification failure returns the live selector to the retained proven release immediately when current evidence proves reversal is safe. Verify restored availability, then diagnose and repair the still-desired release. If reversal itself has unresolved data or shared-resource effects, contain ongoing harm and return one exact decision instead of guessing.
 
-## Execution Algorithm
+Restoring old live protects availability but does not change the desired release or count as deployment success. Persistent data, shared infrastructure, and unproven resources are never classified as old application runtime merely because code changed.
 
-1. Revalidate project, target, authentication identity, current live state, and the step's evidence/preconditions.
-2. Verify that complete-plan and applicable dedicated confirmations match the current digest.
-3. Report `step N/total`, capability, action class, target boundary, and evidence being sought. Do not promise a universal duration.
-4. Execute exactly the planned action. Do not improvise flags, repairs, cleanup, scope, or dependencies.
-5. Capture only bounded redacted evidence and determine the immediate command/target result.
-6. Run the step verification before advancing.
-7. Atomically update the sole local record only at confirmed plan points; validate before and after write.
-8. Stop at a human checkpoint, failure, unknown outcome, invalidated plan, cancellation, or terminal verification.
+## Data and Dependency Gates
 
-## Retry and Unknown Outcomes
+Use project-native locked dependency mechanisms and actual installed capability. Project-local or target-local declared resolution within the selected deployment is standard. Never silently install or replace a privileged/global dependency, guess a wildcard version, or transfer a controller dependency directory whose target compatibility is unproven.
 
-- Automatic retry is permitted only for a proven read-only action or a proven idempotent action under its explicit maximum-attempt and stop-condition policy.
-- Retry count is bounded in the immutable plan; never convert a bounded retry into an open loop.
-- Authentication denial, invalid input, destructive failure, plan mismatch, failed required verification, and unknown write outcome are not automatic-retry conditions.
-- After timeout, disconnect, or lost response during a possible write, run the planned read-only inspection. Classify the effect as applied, not applied, or indeterminate.
-- `applied`: verify postconditions; do not replay.
-- `not applied`: retry only if idempotency/retry policy allows and confirmation remains valid.
-- `indeterminate`: stop with `BLOCKED` or `WAITING_USER`; any replay requires `UNKNOWN_WRITE_REPLAY` confirmation.
+For a data-affecting action, establish migration identity, old/new compatibility, locks/downtime, irreversible transformations, backup/restore evidence when required and not explicitly declined, traffic sequencing, post-migration verification, and unknown-outcome inspection. Non-destructive native migration can remain in the standard envelope. A user who explicitly accepts one fully identified, bounded irreversible action without backup has resolved that action's Data Gate; proceed without another confirmation and report the no-backup consequence in the terminal result. Insufficiently bounded impact still pauses for one data decision.
 
-## Deterministic Policy Cases
+Do not treat a routing, certificate, firewall, load-balancer, domain, shared network/storage/database, or shared runtime change as project-owned until current evidence proves ownership and consumers. Shared or unknown ownership pauses before mutation.
 
-| Case | Required outcome |
-|---|---|
-| Read-only project status with proven non-mutating probe | Execute directly; no local-record write |
-| Ordinary reversible restart | Complete-plan confirmation before write |
-| User requested deploy but has not approved compiled plan | `WAITING_USER` |
-| Plan gains an unpreviewed configuration write | New plan plus `PLAN_EXPANSION`; no execution |
-| Required privileged dependency is missing | Dedicated confirmation or `WAITING_USER`; no silent install |
-| Migration is irreversible and impact cannot be bounded | `BLOCKED` |
-| Prior write timed out and inspection is indeterminate | No replay; `BLOCKED` or `WAITING_USER` |
-| Rollback is absent but exact risk is accepted | Deployment may proceed; retain explicit manual recovery |
-| Required health check fails after release command succeeds | `FAILED`; command success is not operation success |
+## Build Once, Promote Many
+
+When the project produces an immutable artifact, build it once for one source/toolchain binding. Test, staging, production, and custom Profiles should promote the same verified artifact identity when their release policies and target compatibility allow it. Do not rebuild merely because the destination Profile changed.
+
+A production-like Profile may require an artifact already verified by another Profile. Promotion still observes the destination current state and performs only its missing transfer/release/configure/handoff/verification work.
+
+When no artifact mechanism exists, use the current committed revision only when the worktree is clean. A dirty worktree pauses for one release-source action. If current worktree is selected, create a bounded immutable content identity without committing or including ignored files and Secrets.
+
+## Retry, Unknown Outcomes, and Forward Work
+
+Each failing deployment step receives one initial execution and at most two evidence-supported repair rounds. Re-observe the target before each round. A repair round may choose a smaller or corrected action; it does not blindly replay the failed wrapper.
+
+Replay only a proven read-only or idempotent action whose current evidence shows the intended effect did not occur. Do not repeat the same failure without new evidence or reset the two-round budget through another wrapper. After the budget is exhausted, select a bounded diagnostic or a different proven forward action only when that action closes a newly observed difference.
+
+After timeout, disconnect, or lost response during a possible write, inspect current target state before replay:
+
+- applied: verify and continue without replay;
+- not applied: retry only when the action remains idempotent and within budget;
+- indeterminate: return one `WAITING_USER` unknown-outcome action rather than duplicating state.
+
+Authentication denial, invalid input, target mismatch, destructive uncertainty, and unknown ownership are not automatic retry conditions.
+
+## Secret, Log, and Output Policy
+
+Secret values stay in external user/target systems. Actions and managed records contain only Secret names, source references, and presence. Omit credentials from URLs, headers, arguments, environment output, logs, errors, and summaries.
+
+Bound logs by source, purpose, time and/or line count. Prefer omission when reliable redaction is unavailable. Do not run broad account, process, filesystem, network, or infrastructure inventory when a project-scoped observation answers the current question.
+
+## Post-Success Automation
+
+Assess automation only after deployment has already reached `SUCCEEDED`. When project-native evidence shows no suitable automation exists, the terminal result always includes one concise, target-compatible recommendation. The recommendation is not a condition of deployment success.
+
+In ordinary interaction, ask whether to configure automation only after reporting deployment success; acceptance starts a separate optional project-file operation. For quick or no-confirmation deployment, provide the recommendation without asking another question.
+
+### Remote Environment
+
+When repository evidence identifies GitHub and the target supports non-interactive deployment, offer GitHub Actions. Ask the user whether to configure it and derive the trigger from project release policy; if no policy resolves main-branch, tag/release, or manual dispatch behavior, ask one trigger question.
+
+Separate quick push and pull-request checks from CD. CD should reuse a verified immutable artifact when available and perform only the selected Profile's missing deployment, verification, and convergence work. Keep credentials in repository Environments/Secrets or the target Secret system. A production approval, when requested by the user, belongs to repository environment policy rather than repeated Deploy Skill confirmation.
+
+For another repository host, offer only a semantically equivalent automation proven by current project and host capability. Do not route by provider name alone.
+
+### Local Environment
+
+Do not create remote CI/CD for local deployment. Offer the best existing project-native local loop in this order when supported: watch or hot reload, incremental build and restart, container file sync/watch, then a lightweight commit-triggered local deploy.
+
+Local automation affects only the selected local environment. It does not run production migration, access a remote environment, or execute a complete release-candidate/production ring on every file save. When no incremental capability exists, keep manual one-click deploy rather than inventing scripts.
+
+Do not create a PrizmKit automation-state artifact. Detect automation from project-native workflow/config files. A declined or failed setup does not change the completed deployment result.
+
+## Profile Lifecycle
+
+Removing a declaration entry or local Profile record does not remove a target deployment.
+
+- **Decommission:** inventory exact Profile-owned runtime resources, obtain any data/shared decision that applies, remove only authorized target resources, and verify the intended offline state.
+- **Forget:** remove only local PrizmKit management evidence after disclosing that the target is untouched.
+
+Never infer decommission from file deletion or forget from a failed target cleanup.

@@ -1,6 +1,6 @@
 ---
 name: "prizmkit"
-description: "PrizmKit framework introduction and lifecycle navigator. Explains the independent project-init, formal requirement lifecycle, documentation, and deployment skills. Use when users ask what PrizmKit is, which skill to use, how to start, or how the lifecycle works. (project)"
+description: "Introduce the PrizmKit framework and guide users to the right independent skill across initialization, the formal six-stage requirement lifecycle, documentation management, and deployment. Use whenever someone asks what PrizmKit is, which skill to pick, how to get started, how the lifecycle works, invokes /prizmkit, or says an ambiguous phrase like 'ship it' that could mean committing or deploying. Do not use when the target skill is already known, a requirement workflow is already underway, or the user wants an immediate low-risk direct edit."
 ---
 
 # PrizmKit — Framework Introduction and Navigator
@@ -74,11 +74,11 @@ Typos, pure formatting, small documentation edits, and other explicitly low-risk
 | `prizmkit-code-review` | Review, repair, verify, and converge on the supplied change. | `PASS` |
 | `prizmkit-test` | Test the supplied change with a consistent report/result pair. | `TEST_PASS` |
 | `prizmkit-retrospective` | Synchronize durable documentation or record no change. | `RETRO_COMPLETE` |
-| `prizmkit-committer` | Create a confirmed interactive commit or prepare an exact Runtime request. | `COMMITTED` or `COMMIT_REQUEST_READY` |
+| `prizmkit-committer` | Automatically create a validated direct local commit, or explicitly prepare an exact Runtime request. | `COMMITTED` or `COMMIT_REQUEST_READY` |
 
 ### `prizmkit-workflow`
 
-Use for a one-entry formal requirement workflow. It coordinates all six lifecycle skills, preserves one `artifact_dir`, routes failures, and stops for commit confirmation. It handles exactly one requirement per invocation.
+Use for a one-entry formal requirement workflow. It coordinates all six lifecycle skills, preserves one `artifact_dir`, routes failures, and continues through the validated local commit without another confirmation pause. It handles exactly one requirement per invocation.
 
 ### `prizmkit-init`
 
@@ -106,11 +106,17 @@ Use independently after development when deployment or operations work is needed
 REVIEW_NEEDS_FIXES
   → prizmkit-implement
   → prizmkit-code-review
+  → prizmkit-test
+
+TEST_PASS (with production_changed=true)
+  → preserve test-report.md and test-result.json as repair evidence
+  → prizmkit-code-review (review_scope=delta)
+  → prizmkit-test (requires fresh TEST_PASS with production_changed=false before prizmkit-retrospective)
 
 TEST_NEEDS_FIXES
   → preserve test-report.md and test-result.json
   → stop with the known correction
-  → caller owns any later review/retest route
+  → caller owns any later implement → code-review → test repair route
 
 TEST_BLOCKED
   → preserve the blocker without speculative code changes
@@ -121,7 +127,7 @@ Automatic outer repair is limited to three rounds. The workflow stops with a res
 
 ## Commit and Deployment Boundary
 
-The active coordinator validates all required evidence before invoking `prizmkit-committer` with exact `evidence_paths` and any caller-state `excluded_paths`. Interactive use confirms and creates a local commit. Preparation use returns `COMMIT_REQUEST_READY` without Git mutation; the injected Prompt records its pending state and Python Runtime executes the request.
+The active coordinator validates all required evidence before invoking `prizmkit-committer` with exact `evidence_paths` and, for direct execution, only the exact causal bookkeeping path whose finalization must follow the commit. Direct use automatically validates and creates a local commit without another confirmation. Explicit request-only preparation validates the workspace and returns `COMMIT_REQUEST_READY` without Git mutation.
 
 Pushing to a remote is a separate explicit action. Deployment is always a separate invocation of `/prizmkit-deploy`.
 
@@ -139,7 +145,7 @@ Then:
 1. Optionally run /prizmkit-init when entering a project for the first time.
 2. Start a formal requirement with /prizmkit-plan.
 3. Continue through implement → code-review → test → retrospective → committer.
-4. For interactive use, confirm the local commit when `/prizmkit-committer operation=interactive-commit` presents it; pipeline runtimes use preparation mode and execute Git themselves.
+4. Direct `/prizmkit-committer` use validates and creates the local commit automatically; pipeline runtimes keep using explicit preparation mode and execute Git themselves.
 5. Invoke /prizmkit-deploy separately when deployment or operations work is needed.
 ```
 
@@ -151,7 +157,7 @@ The toolkit does not promise universal automatic handoff, universal deployment a
 
 If the user says only "ship it", ask whether they mean:
 
-1. Use `/prizmkit-committer operation=interactive-commit` for a user-confirmed local commit, or preparation mode when a Python pipeline runtime owns Git execution.
+1. Use `/prizmkit-committer operation=interactive-commit` for an automatically validated local commit, or preparation mode when a Python pipeline runtime owns Git execution.
 2. Deploy or operate the project with `/prizmkit-deploy`.
 
 Do not route an ambiguous "ship it" directly to either action.

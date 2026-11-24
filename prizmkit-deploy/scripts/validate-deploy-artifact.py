@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Validate non-sensitive semantic invariants for PrizmKit Deploy artifacts.
+"""Validate PrizmKit Deploy v2 artifacts through one deterministic entry point.
 
-This companion validator is intentionally read-only and standard-library-only.
-JSON Schema validation remains mandatory; this script enforces cross-field and
-host-neutral path rules that are awkward to express or easy to regress in a
-schema alone. Diagnostics contain stable codes and JSON paths, never values.
+This read-only standard-library validator loads the shipped JSON Schema, checks its
+structural subset and cross-field rules, binds Profile records to their filenames,
+and emits only bounded stable codes plus JSON paths.
 """
 
 from __future__ import annotations
@@ -21,12 +20,40 @@ from typing import Any, Iterable, Mapping, Sequence
 
 MAX_INPUT_BYTES = 1024 * 1024
 MAX_ERRORS = 50
-VERIFICATION_LAYERS = {
-    "command_or_platform",
-    "runtime_or_release",
-    "configured_health",
-    "external_url",
-    "startup_logs",
+SUPPORTED_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
+SCHEMA_FILES = {
+    "declaration": "deployment-declaration-schema.json",
+    "record": "deploy-record-schema.json",
+}
+SUPPORTED_SCHEMA_KEYWORDS = {
+    "$defs",
+    "$id",
+    "$ref",
+    "$schema",
+    "additionalProperties",
+    "allOf",
+    "const",
+    "contains",
+    "description",
+    "else",
+    "enum",
+    "if",
+    "items",
+    "maxItems",
+    "maxLength",
+    "maximum",
+    "minItems",
+    "minLength",
+    "minimum",
+    "not",
+    "oneOf",
+    "pattern",
+    "properties",
+    "required",
+    "then",
+    "title",
+    "type",
+    "uniqueItems",
 }
 FORBIDDEN_FIELDS = {
     "value",
@@ -43,7 +70,7 @@ _DRIVE_PREFIX = re.compile(r"^[A-Za-z]:")
 
 
 class DuplicateKeyError(ValueError):
-    """Raised for a duplicate object key without retaining its key or value."""
+    """Raised for a duplicate object key without retaining its content."""
 
 
 @dataclass(frozen=True, order=True)
@@ -62,9 +89,12 @@ class ErrorCollector:
         self._errors: set[ValidationError] = set()
 
     def add(self, code: str, path: str) -> None:
-        if len(self._errors) >= MAX_ERRORS:
-            return
-        self._errors.add(ValidationError(code=code, path=path))
+        if len(self._errors) < MAX_ERRORS:
+            self._errors.add(ValidationError(code=code, path=path))
+
+    @property
+    def full(self) -> bool:
+        return len(self._errors) >= MAX_ERRORS
 
     def result(self) -> list[dict[str, str]]:
         return [error.as_dict() for error in sorted(self._errors)]
@@ -79,6 +109,10 @@ def _strict_object(pairs: Sequence[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_json_constant(_value: str) -> None:
+    raise ValueError("non-standard JSON constant")
+
+
 def _load_json(path: Path) -> tuple[Any | None, list[dict[str, str]]]:
     try:
         metadata = path.lstat()
@@ -90,51 +124,328 @@ def _load_json(path: Path) -> tuple[Any | None, list[dict[str, str]]]:
         return None, [{"code": "INPUT_TOO_LARGE", "path": "$"}]
     try:
         content = path.read_text(encoding="utf-8")
-        return json.loads(content, object_pairs_hook=_strict_object), []
+        return json.loads(
+            content,
+            object_pairs_hook=_strict_object,
+            parse_constant=_reject_json_constant,
+        ), []
     except DuplicateKeyError:
         return None, [{"code": "DUPLICATE_KEY", "path": "$"}]
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+    except (OSError, UnicodeError, ValueError, RecursionError):
         return None, [{"code": "INVALID_JSON", "path": "$"}]
 
 
-def _is_project_relative_path(value: Any, *, allow_root: bool = False) -> bool:
+def _load_schema(kind: str) -> Mapping[str, Any] | None:
+    schema_path = (
+        Path(__file__).resolve().parent.parent / "references" / SCHEMA_FILES[kind]
+    )
+    schema, load_errors = _load_json(schema_path)
+    if load_errors or not isinstance(schema, Mapping):
+        return None
+    return schema
+
+
+def _json_path(path: str, key: str) -> str:
+    return f"{path}.{key}" if _SAFE_KEY.fullmatch(key) else f"{path}.[unknown]"
+
+
+def _json_equal(left: Any, right: Any) -> bool:
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left == right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        return left.keys() == right.keys() and all(
+            _json_equal(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _json_equal(left_item, right_item)
+            for left_item, right_item in zip(left, right)
+        )
+    return type(left) is type(right) and left == right
+
+
+def _matches_type(value: Any, expected: str) -> bool:
+    if expected == "null":
+        return value is None
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "object":
+        return isinstance(value, Mapping)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "integer":
+        integer = isinstance(value, int) and not isinstance(value, bool)
+        integral_number = isinstance(value, float) and value.is_integer()
+        return integer or integral_number
+    return False
+
+
+def _resolve_local_ref(root: Mapping[str, Any], reference: Any) -> Mapping[str, Any]:
+    if not isinstance(reference, str) or not reference.startswith("#/"):
+        raise KeyError("unsupported schema reference")
+    current: Any = root
+    for encoded_part in reference[2:].split("/"):
+        part = encoded_part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(current, Mapping) or part not in current:
+            raise KeyError("unresolved schema reference")
+        current = current[part]
+    if not isinstance(current, Mapping):
+        raise KeyError("schema reference is not an object")
+    return current
+
+
+def _schema_contract_supported(
+    schema: Mapping[str, Any], root: Mapping[str, Any]
+) -> bool:
+    if any(key not in SUPPORTED_SCHEMA_KEYWORDS for key in schema):
+        return False
+    if "$ref" in schema:
+        try:
+            _resolve_local_ref(root, schema["$ref"])
+        except KeyError:
+            return False
+    for container_name in ("properties", "$defs"):
+        container = schema.get(container_name, {})
+        if not isinstance(container, Mapping) or any(
+            not isinstance(child, Mapping)
+            or not _schema_contract_supported(child, root)
+            for child in container.values()
+        ):
+            return False
+    for child_name in (
+        "additionalProperties",
+        "contains",
+        "else",
+        "if",
+        "items",
+        "not",
+        "then",
+    ):
+        child = schema.get(child_name)
+        if isinstance(child, Mapping) and not _schema_contract_supported(child, root):
+            return False
+    for children_name in ("allOf", "oneOf"):
+        children = schema.get(children_name)
+        if children is None:
+            continue
+        if not isinstance(children, list) or any(
+            not isinstance(child, Mapping)
+            or not _schema_contract_supported(child, root)
+            for child in children
+        ):
+            return False
+    return True
+
+
+def _schema_matches(
+    value: Any,
+    schema: Mapping[str, Any],
+    root: Mapping[str, Any],
+    path: str,
+    errors: ErrorCollector,
+) -> bool:
+    """Evaluate the JSON Schema keywords used by the two shipped closed schemas."""
+    if errors.full:
+        return False
+    valid = True
+
+    if "$ref" in schema:
+        try:
+            referenced = _resolve_local_ref(root, schema["$ref"])
+        except KeyError:
+            errors.add("SCHEMA_CONTRACT_INVALID", "$schema")
+            return False
+        if not _schema_matches(value, referenced, root, path, errors):
+            valid = False
+
+    expected_types = schema.get("type")
+    if expected_types is not None:
+        if isinstance(expected_types, str):
+            expected_types = [expected_types]
+        if not isinstance(expected_types, list) or not any(
+            isinstance(expected, str) and _matches_type(value, expected)
+            for expected in expected_types
+        ):
+            errors.add("SCHEMA_TYPE", path)
+            return False
+
+    if "const" in schema and not _json_equal(value, schema["const"]):
+        errors.add("SCHEMA_CONST", path)
+        valid = False
+    if "enum" in schema and not any(
+        _json_equal(value, candidate) for candidate in schema["enum"]
+    ):
+        errors.add("SCHEMA_ENUM", path)
+        valid = False
+
+    if "oneOf" in schema:
+        branches = schema["oneOf"]
+        matches = 0
+        if isinstance(branches, list):
+            for branch in branches:
+                probe = ErrorCollector()
+                if isinstance(branch, Mapping) and _schema_matches(
+                    value, branch, root, path, probe
+                ):
+                    matches += 1
+        if matches != 1:
+            errors.add("SCHEMA_ONE_OF", path)
+            valid = False
+
+    for branch in schema.get("allOf", ()):
+        if not isinstance(branch, Mapping):
+            errors.add("SCHEMA_CONTRACT_INVALID", "$schema")
+            valid = False
+        elif not _schema_matches(value, branch, root, path, errors):
+            valid = False
+
+    condition = schema.get("if")
+    if isinstance(condition, Mapping):
+        probe = ErrorCollector()
+        selected = (
+            "then"
+            if _schema_matches(value, condition, root, path, probe)
+            else "else"
+        )
+        branch = schema.get(selected)
+        if isinstance(branch, Mapping) and not _schema_matches(
+            value, branch, root, path, errors
+        ):
+            valid = False
+
+    negated = schema.get("not")
+    if isinstance(negated, Mapping):
+        probe = ErrorCollector()
+        if _schema_matches(value, negated, root, path, probe):
+            errors.add("SCHEMA_NOT", path)
+            valid = False
+
+    contains = schema.get("contains")
+    if isinstance(value, list) and isinstance(contains, Mapping):
+        if not any(
+            _schema_matches(item, contains, root, f"{path}[{index}]", ErrorCollector())
+            for index, item in enumerate(value)
+        ):
+            errors.add("SCHEMA_CONTAINS", path)
+            valid = False
+
+    if isinstance(value, Mapping):
+        properties = schema.get("properties", {})
+        if not isinstance(properties, Mapping):
+            errors.add("SCHEMA_CONTRACT_INVALID", "$schema")
+            return False
+        required = schema.get("required", ())
+        if isinstance(required, list):
+            for key in required:
+                if isinstance(key, str) and key not in value:
+                    errors.add("SCHEMA_REQUIRED", _json_path(path, key))
+                    valid = False
+        for key, child in value.items():
+            child_schema = properties.get(key)
+            child_path = _json_path(path, str(key))
+            if isinstance(child_schema, Mapping):
+                if not _schema_matches(child, child_schema, root, child_path, errors):
+                    valid = False
+                continue
+            additional = schema.get("additionalProperties", True)
+            if additional is False:
+                errors.add("SCHEMA_ADDITIONAL_PROPERTY", f"{path}.[unknown]")
+                valid = False
+            elif isinstance(additional, Mapping) and not _schema_matches(
+                child, additional, root, child_path, errors
+            ):
+                valid = False
+
+    if isinstance(value, list):
+        minimum_items = schema.get("minItems")
+        maximum_items = schema.get("maxItems")
+        if isinstance(minimum_items, int) and len(value) < minimum_items:
+            errors.add("SCHEMA_MIN_ITEMS", path)
+            valid = False
+        if isinstance(maximum_items, int) and len(value) > maximum_items:
+            errors.add("SCHEMA_MAX_ITEMS", path)
+            valid = False
+        if schema.get("uniqueItems") is True:
+            for index, item in enumerate(value):
+                if any(_json_equal(item, previous) for previous in value[:index]):
+                    errors.add("SCHEMA_UNIQUE_ITEMS", f"{path}[{index}]")
+                    valid = False
+                    if errors.full:
+                        break
+        item_schema = schema.get("items")
+        if isinstance(item_schema, Mapping):
+            for index, item in enumerate(value):
+                if errors.full:
+                    valid = False
+                    break
+                if not _schema_matches(
+                    item, item_schema, root, f"{path}[{index}]", errors
+                ):
+                    valid = False
+
+    if isinstance(value, str):
+        minimum_length = schema.get("minLength")
+        maximum_length = schema.get("maxLength")
+        if isinstance(minimum_length, int) and len(value) < minimum_length:
+            errors.add("SCHEMA_MIN_LENGTH", path)
+            valid = False
+        if isinstance(maximum_length, int) and len(value) > maximum_length:
+            errors.add("SCHEMA_MAX_LENGTH", path)
+            valid = False
+        pattern = schema.get("pattern")
+        if isinstance(pattern, str):
+            try:
+                matches = re.search(pattern, value) is not None
+            except re.error:
+                errors.add("SCHEMA_CONTRACT_INVALID", "$schema")
+                return False
+            if not matches:
+                errors.add("SCHEMA_PATTERN", path)
+                valid = False
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        minimum = schema.get("minimum")
+        maximum = schema.get("maximum")
+        if isinstance(minimum, (int, float)) and value < minimum:
+            errors.add("SCHEMA_MINIMUM", path)
+            valid = False
+        if isinstance(maximum, (int, float)) and value > maximum:
+            errors.add("SCHEMA_MAXIMUM", path)
+            valid = False
+
+    return valid
+
+
+def _iter_list(value: Any) -> Iterable[tuple[int, Any]]:
+    if isinstance(value, list):
+        return enumerate(value)
+    return ()
+
+
+def _is_project_relative_path(value: Any) -> bool:
     if not isinstance(value, str) or not value or len(value) > 512:
         return False
-    if value == ".":
-        return allow_root
     if value.startswith("/") or _DRIVE_PREFIX.match(value) or "\\" in value:
         return False
     if any(unicodedata.category(character) in {"Cc", "Cs"} for character in value):
         return False
-    parts = value.split("/")
-    return all(part not in {"", ".", ".."} for part in parts)
+    return all(part not in {"", ".", ".."} for part in value.split("/"))
 
 
-def _is_legacy_deploy_path(value: Any) -> bool:
-    return _is_project_relative_path(value) and str(value).startswith(".prizmkit/deploy/")
-
-
-def _iter_list(value: Any) -> Iterable[tuple[int, Any]]:
-    if not isinstance(value, list):
-        return ()
-    return enumerate(value)
-
-
-def _check_path_list(
-    value: Any,
-    path: str,
-    errors: ErrorCollector,
-    *,
-    legacy: bool = False,
-) -> None:
-    predicate = _is_legacy_deploy_path if legacy else _is_project_relative_path
+def _check_path_list(value: Any, path: str, errors: ErrorCollector) -> None:
     for index, item in _iter_list(value):
-        if not predicate(item):
+        if not _is_project_relative_path(item):
             errors.add("UNSAFE_MANAGED_PATH", f"{path}[{index}]")
 
 
-def _check_forbidden_fields(value: Any, path: str, errors: ErrorCollector) -> None:
-    pending: list[tuple[Any, str]] = [(value, path)]
+def _check_forbidden_fields(value: Any, errors: ErrorCollector) -> None:
+    pending: list[tuple[Any, str]] = [(value, "$")]
     while pending:
         current, current_path = pending.pop()
         if isinstance(current, Mapping):
@@ -154,7 +465,18 @@ def _check_forbidden_fields(value: Any, path: str, errors: ErrorCollector) -> No
             )
 
 
-def _check_unique_names(
+def _check_profile_file_identity(
+    value: Any, input_path: Path, errors: ErrorCollector
+) -> None:
+    if not isinstance(value, Mapping):
+        return
+    profile = value.get("profile")
+    profile_id = profile.get("id") if isinstance(profile, Mapping) else None
+    if isinstance(profile_id, str) and input_path.name != f"{profile_id}.json":
+        errors.add("PROFILE_FILE_ID_MISMATCH", "$.profile.id")
+
+
+def _unique_identities(
     value: Any,
     path: str,
     field: str,
@@ -174,44 +496,45 @@ def _check_unique_names(
     return seen
 
 
-def _check_profile_reference(
-    value: Any,
-    path: str,
-    profiles: set[str],
-    errors: ErrorCollector,
-) -> None:
-    if value is not None and isinstance(value, str) and value not in profiles:
-        errors.add("DANGLING_PROFILE_REFERENCE", path)
-
-
-def _check_terminal_result(value: Any, path: str, errors: ErrorCollector) -> None:
+def _check_result(value: Any, path: str, errors: ErrorCollector) -> None:
     if not isinstance(value, Mapping):
         return
     verification = value.get("verification")
-    if not isinstance(verification, list):
-        errors.add("VERIFICATION_LAYER_SET", f"{path}.verification")
+    names = _unique_identities(
+        verification,
+        f"{path}.verification",
+        "name",
+        "DUPLICATE_VERIFICATION_OBSERVATION",
+        errors,
+    )
+    if isinstance(verification, list) and not names:
+        errors.add("EMPTY_VERIFICATION", f"{path}.verification")
+
+    status = value.get("status")
+    next_actions = value.get("next_actions")
+    if status == "WAITING_USER" and (
+        not isinstance(next_actions, list) or len(next_actions) != 1
+    ):
+        errors.add(
+            "WAITING_USER_EXACTLY_ONE_NEXT_ACTION",
+            f"{path}.next_actions",
+        )
+
+    if status != "SUCCEEDED":
         return
-
-    layers: list[str] = []
-    for item in verification:
-        if isinstance(item, Mapping) and isinstance(item.get("layer"), str):
-            layers.append(item["layer"])
-    if len(verification) != len(VERIFICATION_LAYERS) or set(layers) != VERIFICATION_LAYERS:
-        errors.add("VERIFICATION_LAYER_SET", f"{path}.verification")
-    if len(layers) != len(set(layers)):
-        errors.add("DUPLICATE_VERIFICATION_LAYER", f"{path}.verification")
-
-    if value.get("status") == "SUCCEEDED":
-        for index, item in _iter_list(verification):
-            if (
-                isinstance(item, Mapping)
-                and item.get("required") is True
-                and item.get("status") != "PASSED"
-            ):
-                errors.add(
-                    "SUCCEEDED_REQUIRED_LAYER_NOT_PASSED",
-                    f"{path}.verification[{index}]",
-                )
+    for index, item in _iter_list(verification):
+        if (
+            isinstance(item, Mapping)
+            and item.get("required") is True
+            and item.get("status") != "PASSED"
+        ):
+            errors.add(
+                "SUCCEEDED_REQUIRED_OBSERVATION_NOT_PASSED",
+                f"{path}.verification[{index}]",
+            )
+    desired = value.get("desired_release")
+    if desired is not None and value.get("live_release") != desired:
+        errors.add("SUCCEEDED_RELEASE_MISMATCH", f"{path}.live_release")
 
 
 def _validate_record(data: Any, errors: ErrorCollector) -> None:
@@ -219,16 +542,69 @@ def _validate_record(data: Any, errors: ErrorCollector) -> None:
         errors.add("ROOT_NOT_OBJECT", "$")
         return
 
-    project = data.get("project")
-    if isinstance(project, Mapping):
-        _check_path_list(
-            project.get("native_config_files"),
-            "$.project.native_config_files",
-            errors,
-        )
+    _unique_identities(
+        data.get("secret_references"),
+        "$.secret_references",
+        "name",
+        "DUPLICATE_SECRET_REFERENCE",
+        errors,
+    )
+    latest = data.get("latest_result")
+    _check_result(latest, "$.latest_result", errors)
 
+    recovery = data.get("recovery")
+    if not isinstance(latest, Mapping) and recovery is not None:
+        errors.add("ORPHAN_RECOVERY", "$.recovery")
+    if isinstance(latest, Mapping):
+        status = latest.get("status")
+        if status == "WAITING_USER" and not isinstance(recovery, Mapping):
+            errors.add("WAITING_USER_RECOVERY_REQUIRED", "$.recovery")
+        if status in {"SUCCEEDED", "FAILED"} and recovery is not None:
+            errors.add("TERMINAL_RECOVERY_FORBIDDEN", "$.recovery")
+        if status == "WAITING_USER" and isinstance(recovery, Mapping):
+            if recovery.get("operation") != latest.get("operation"):
+                errors.add("RECOVERY_OPERATION_MISMATCH", "$.recovery.operation")
+            if recovery.get("desired_release") != latest.get("desired_release"):
+                errors.add(
+                    "RECOVERY_DESIRED_RELEASE_MISMATCH",
+                    "$.recovery.desired_release",
+                )
+            next_actions = latest.get("next_actions")
+            pending_action = recovery.get("pending_action")
+            pending_text = (
+                pending_action.get("action")
+                if isinstance(pending_action, Mapping)
+                else None
+            )
+            if (
+                isinstance(next_actions, list)
+                and len(next_actions) == 1
+                and next_actions[0] != pending_text
+            ):
+                errors.add(
+                    "WAITING_USER_ACTION_MISMATCH",
+                    "$.recovery.pending_action.action",
+                )
+
+    current = data.get("current")
+    if (
+        isinstance(latest, Mapping)
+        and latest.get("status") == "SUCCEEDED"
+        and isinstance(current, Mapping)
+        and latest.get("desired_release") is not None
+        and current.get("release_identity") != latest.get("desired_release")
+    ):
+        errors.add("CURRENT_RELEASE_MISMATCH", "$.current.release_identity")
+
+
+def _validate_declaration(data: Any, errors: ErrorCollector) -> None:
+    if not isinstance(data, Mapping):
+        errors.add("ROOT_NOT_OBJECT", "$")
+        return
+
+    _check_path_list(data.get("native_config_files"), "$.native_config_files", errors)
     profiles_value = data.get("profiles")
-    profiles = _check_unique_names(
+    profiles = _unique_identities(
         profiles_value,
         "$.profiles",
         "id",
@@ -242,8 +618,11 @@ def _validate_record(data: Any, errors: ErrorCollector) -> None:
                 f"$.profiles[{index}].native_config_files",
                 errors,
             )
+    default_profile = data.get("default_profile")
+    if isinstance(default_profile, str) and default_profile not in profiles:
+        errors.add("DANGLING_DEFAULT_PROFILE", "$.default_profile")
 
-    _check_unique_names(
+    _unique_identities(
         data.get("secret_references"),
         "$.secret_references",
         "name",
@@ -251,98 +630,18 @@ def _validate_record(data: Any, errors: ErrorCollector) -> None:
         errors,
     )
 
-    current = data.get("current")
-    if isinstance(current, Mapping):
-        _check_profile_reference(
-            current.get("profile_id"),
-            "$.current.profile_id",
-            profiles,
-            errors,
-        )
 
-    latest = data.get("latest_result")
-    if isinstance(latest, Mapping):
-        _check_profile_reference(
-            latest.get("profile_id"),
-            "$.latest_result.profile_id",
-            profiles,
-            errors,
-        )
-        _check_terminal_result(latest, "$.latest_result", errors)
-
-    for index, history in _iter_list(data.get("history")):
-        if isinstance(history, Mapping):
-            _check_profile_reference(
-                history.get("profile_id"),
-                f"$.history[{index}].profile_id",
-                profiles,
-                errors,
-            )
-
-    recovery = data.get("recovery")
-    if isinstance(recovery, Mapping):
-        _check_profile_reference(
-            recovery.get("profile_id"),
-            "$.recovery.profile_id",
-            profiles,
-            errors,
-        )
-
-    legacy = data.get("legacy_migration")
-    if isinstance(legacy, Mapping):
-        sources = legacy.get("sources")
-        for index, source in _iter_list(sources):
-            if isinstance(source, Mapping) and not _is_legacy_deploy_path(source.get("path")):
-                errors.add("UNSAFE_MANAGED_PATH", f"$.legacy_migration.sources[{index}].path")
-        _check_path_list(
-            legacy.get("preserved_paths"),
-            "$.legacy_migration.preserved_paths",
-            errors,
-            legacy=True,
-        )
-
-
-def _validate_declaration(data: Any, errors: ErrorCollector) -> None:
-    if not isinstance(data, Mapping):
-        errors.add("ROOT_NOT_OBJECT", "$")
-        return
-
-    _check_path_list(data.get("native_config_files"), "$.native_config_files", errors)
-    _check_unique_names(
-        data.get("profile_hints"),
-        "$.profile_hints",
-        "id",
-        "DUPLICATE_PROFILE_ID",
-        errors,
-    )
-    _check_unique_names(
-        data.get("secret_references"),
-        "$.secret_references",
-        "name",
-        "DUPLICATE_SECRET_REFERENCE",
-        errors,
-    )
-
-    for index, command in _iter_list(data.get("commands")):
-        if (
-            isinstance(command, Mapping)
-            and not _is_project_relative_path(command.get("working_directory"), allow_root=True)
-        ):
-            errors.add("UNSAFE_MANAGED_PATH", f"$.commands[{index}].working_directory")
-
-    for index, hint in _iter_list(data.get("capability_hints")):
-        if isinstance(hint, Mapping):
-            _check_path_list(
-                hint.get("evidence_files"),
-                f"$.capability_hints[{index}].evidence_files",
-                errors,
-            )
-
-
-def validate(kind: str, data: Any) -> list[dict[str, str]]:
+def validate(
+    kind: str,
+    data: Any,
+    input_path: Path,
+    schema: Mapping[str, Any],
+) -> list[dict[str, str]]:
     errors = ErrorCollector()
-    _check_forbidden_fields(data, "$", errors)
+    _schema_matches(data, schema, schema, "$", errors)
+    _check_forbidden_fields(data, errors)
     if kind == "record":
+        _check_profile_file_identity(data, input_path, errors)
         _validate_record(data, errors)
     else:
         _validate_declaration(data, errors)
@@ -351,7 +650,7 @@ def validate(kind: str, data: Any) -> list[dict[str, str]]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Validate semantic invariants for one PrizmKit Deploy artifact."
+        description="Validate one PrizmKit Deploy v2 artifact completely."
     )
     parser.add_argument("--kind", choices=("record", "declaration"), required=True)
     parser.add_argument("path", type=Path)
@@ -361,9 +660,25 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     data, load_errors = _load_json(args.path)
-    errors = load_errors or validate(args.kind, data)
-    output = {"valid": not errors, "errors": errors}
-    print(json.dumps(output, ensure_ascii=False, separators=(",", ":")))
+    schema = _load_schema(args.kind)
+    if load_errors:
+        errors = load_errors
+    elif schema is None:
+        errors = [{"code": "SCHEMA_CONTRACT_UNAVAILABLE", "path": "$schema"}]
+    elif (
+        schema.get("$schema") != SUPPORTED_SCHEMA_DIALECT
+        or not _schema_contract_supported(schema, schema)
+    ):
+        errors = [{"code": "SCHEMA_CONTRACT_UNSUPPORTED", "path": "$schema"}]
+    else:
+        errors = validate(args.kind, data, args.path, schema)
+    print(
+        json.dumps(
+            {"valid": not errors, "errors": errors},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+    )
     return 0 if not errors else 1
 
 

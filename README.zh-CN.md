@@ -8,18 +8,18 @@ PrizmKit 是一套平台无关的 Agent Skills 工具集，用于通过结构化
 plan → implement → code-review → test → retrospective → committer
 ```
 
-这套工具为每个阶段定义清晰职责，保存阶段交接状态，按照变更范围路由修复，并在创建本地 Git commit 前要求用户确认。
+这套工具为每个阶段定义清晰职责，保存阶段交接状态，按照变更范围路由修复，同步持久化文档与项目规则，并在校验完整 Git 可见工作区后创建经过验证的本地 Conventional Commit。
 
 ## PrizmKit 解决什么问题？
 
 AI 编程会话经常把需求规划、实现、评审、测试、文档维护和提交混在一起。PrizmKit 将这些职责拆开，同时保持流程连续：
 
-- 需求从明确目标和验收标准开始；
-- 实现遵循经过评审的任务计划；
+- 需求从明确目标、验收标准和独立计划评审开始；
+- 实现遵循经过评审的任务计划，记录 checkpoint 并执行本地验证；
 - Main Agent 在最终测试前评审并修复完整变更；
-- 项目原生测试验证最终评审后的工作区；
-- 在提交前同步持久化项目知识；
-- 只有用户确认具体范围和提交信息后，才创建本地 Git commit。
+- 项目原生测试以结构化证据验证最终评审后的工作区；
+- 在提交前同步持久化 Prizm 文档和可选分层规则；
+- 对完整 Git 可见工作区做新鲜度、一致性与敏感信息校验后，创建经过验证的本地提交（不自动 push）。
 
 ## Skill 能力地图
 
@@ -66,7 +66,8 @@ npx skills add <owner>/<repository>
 /prizmkit-init
 ```
 
-初始化会扫描项目并生成有用的 PrizmKit 上下文。
+- **已有项目（Brownfield）**：自动识别技术栈与开发分层（`frontend`、`backend`、`database`、`mobile`），可选进行基础设施快扫，生成 L0 `root.prizm`、L1 模块索引以及基于源码证据的核心子模块 L2 详情文档。
+- **空白项目（Greenfield）**：仅生成精简的 L0 `root.prizm` 骨架，不创建空壳 L1/L2 文档。
 
 初始化是推荐步骤，不是硬依赖。如果没有执行初始化，`prizmkit-plan` 会说明初始化的价值，并使用 README、项目清单、项目规则、源码结构和相关源文件作为 fallback 上下文继续工作。
 
@@ -78,7 +79,7 @@ npx skills add <owner>/<repository>
 /prizmkit-workflow <需求描述>
 ```
 
-它会协调同样的六个阶段并保留需求上下文。如果希望手动控制流程，也可以直接调用 `/prizmkit-plan`。
+它会协调同样的六个阶段并保留需求上下文；若已有代码库缺少受影响分层的 `.prizmkit/rules/<layer>-rules.md`，`prizmkit-workflow` 还会在规划前生成轻量的非交互式冷启动规则。如果希望手动控制流程，也可以直接调用 `/prizmkit-plan`。
 
 正式流程固定为：
 
@@ -93,17 +94,17 @@ prizmkit-plan
 
 正式需求必须执行六个阶段。每个阶段可以根据变更类型选择合适的执行深度，但不能静默跳过。
 
-### 3. 确认提交
+### 3. 本地验证与提交
 
-在修改本地 Git 历史之前，`prizmkit-committer` 会展示：
+在修改本地 Git 历史之前，`prizmkit-committer` 会检查完整 Git 可见工作区并输出报告：
 
-- 计划提交的文件；
-- 新增、修改、删除和重命名文件摘要；
-- 敏感文件警告；
-- diff 摘要；
-- 建议的 Conventional Commit 信息。
+- 完整的候选提交文件集合（以及保留在本地的因果状态路径，如有）；
+- 变更摘要与 diff 统计；
+- 敏感内容、合并状态与前置证据新鲜度检查结果；
+- Prizm 文档校验状态（当项目中存在 `.prizmkit/prizm-docs/root.prizm` 及校验脚本时）；
+- 生成的 Conventional Commit 提交信息。
 
-只有用户确认后才会创建 commit。Push 是独立且需要明确授权的动作。
+报告并再次校验工作区无误后，`prizmkit-committer` 会直接创建并验证本地 commit，不再额外暂停等待二次确认。远程 `git push` 始终不在本 skill 职责内，需由用户显式执行。
 
 ### 4. 独立部署
 
@@ -145,26 +146,26 @@ prizmkit-plan
 
 ### Test
 
-`prizmkit-test` 使用项目原生工具和可审计证据验证最终评审后的变更。有效终态包括：
+`prizmkit-test` 使用项目原生工具和可审计证据验证最终评审后的变更（输出 `test-report.md` 与 `test-result.json`，且两者中的 `production_changed` 布尔字段保持一致）。有效终态包括：
 
-- `TEST_PASS`：适用于当前范围的验证成功；
-- `TEST_FAIL`：可靠证据证明实现或已确定的合约存在问题；
+- `TEST_PASS`：适用于当前范围的验证成功（`production_changed=false` 进入 Retrospective；若测试期间改动了生产代码且 `production_changed=true`，则触发增量 code review 与重新测试）；
+- `TEST_NEEDS_FIXES`：经过内部有界修复与复审循环后仍存在明确缺陷；
 - `TEST_BLOCKED`：环境、范围、证据或可靠性问题导致无法得出可信结论。
 
-纯文档或纯格式需求仍然会执行确定性的轻量验证，成功后返回 `TEST_PASS`。
+`prizmkit-test` 会在内部自行完成有界失败修复与评审循环，绝不直接调用其他生命周期阶段。纯文档或纯格式需求仍然会执行确定性的轻量验证，成功后返回 `TEST_PASS`。
 
 ### Retrospective
 
-`prizmkit-retrospective` 检查最终通过 review 和 test 的变更，并且：
+`prizmkit-retrospective` 检查最终通过 review 且 `production_changed=false` 的测试变更，写入 `retrospective-result.json`，并且：
 
-- 更新持久化的 Prizm 文档；或
-- 记录 `NO_DOC_CHANGE` 及原因。
+- 同步受影响的 `.prizmkit/prizm-docs/` 文档（`DOCS_UPDATED`），或记录 `NO_DOC_CHANGE` 及原因；
+- 可选对已有的 `.prizmkit/rules/<layer>-rules.md` 执行受控规则演进，沉淀已验证的持久化经验。
 
-两者都代表 retrospective 阶段成功完成。第一次文档初始化和文档漂移修复应使用独立的 `prizmkit-prizm-docs`。
+第一次文档初始化和文档漂移修复应使用独立的 `prizmkit-prizm-docs`。
 
 ### Committer
 
-`prizmkit-committer` 验证同一需求的所有前置门禁，预览待提交内容，等待用户确认，安全暂存，创建 Conventional Commit 并验证结果。它不会自动 push。
+`prizmkit-committer` 校验完整 Git 可见工作区的前置门禁与证据新鲜度，执行全局敏感内容与一致性检查，报告候选变更并安全暂存，直接创建一条经过验证的本地 Conventional Commit，且绝不自动 `git push`。
 
 ## 修复路由
 
@@ -175,21 +176,25 @@ REVIEW_NEEDS_FIXES
   → implement
   → code-review
 
-TEST_FAIL，且只影响测试、fixture 或测试运行配置
+TEST_NEEDS_FIXES，且只影响测试、fixture 或测试运行配置
   → implement
   → test
 
-TEST_FAIL，且影响生产代码、运行时配置、Schema、依赖或公开接口
+TEST_NEEDS_FIXES，且影响生产代码、运行时配置、Schema、依赖或公开接口
   → implement
   → code-review
   → test
+
+TEST_PASS 且 production_changed=true
+  → 增量 code-review
+  → 重新执行 test
 
 TEST_BLOCKED
   → 暂停，不进行推测性的生产代码修改
   → 环境恢复后从 test 继续
 ```
 
-外层流程最多自动修复三轮。code review 内部也有独立的 review-round 上限。当达到上限或外部阻塞导致无法完成时，流程会保留证据并提供确定性的恢复入口，不会谎报成功。
+外层流程最多自动修复三轮（包含 `TEST_PASS` 且 `production_changed=true` 触发的增量复核重入）。code review 和 test 内部各自也有独立的轮次上限。当达到上限或外部阻塞导致无法完成时，流程会保留证据并提供确定性的恢复入口，不会谎报成功。
 
 ## 自动交接与手动恢复
 
@@ -211,18 +216,21 @@ PrizmKit 定义的是语义交接，而不是绑定某个平台的编排 API：
 一个正在执行的需求可能生成：
 
 ```text
-.prizmkit/state/workflows/<需求-slug>.json
+.prizmkit/state/workflows/<需求标识>.json
 ```
 
-该文件记录当前阶段、终态、修复轮次、修复范围、下一阶段和恢复入口。它只是流程索引：
+该文件记录当前阶段、状态、阶段结果、已完成阶段、修复轮次、修复范围、下一阶段、恢复入口与终态。它只是流程索引：
 
 | 信息 | 权威来源 |
 |---|---|
-| 目标和验收标准 | `spec.md` |
-| 任务和完成情况 | `plan.md` |
-| Review findings 和结论 | `review-report.md` |
-| 测试结果和执行证据 | Test evidence package |
+| 目标和验收标准 | `{artifact_dir}/spec.md` |
+| 任务和完成情况 | `{artifact_dir}/plan.md` 与当前工作区 |
+| Review findings 和结论 | `{artifact_dir}/review-report.md` |
+| 测试语义与原生执行详情 | `{artifact_dir}/test-report.md` |
+| 测试终态结果 | `{artifact_dir}/test-result.json` |
+| Retrospective 完成回执 | `{artifact_dir}/retrospective-result.json` |
 | 持久化架构知识 | `.prizmkit/prizm-docs/` |
+| 本地提交 | Git 历史与已验证的 commit 标识 |
 | 当前阶段和恢复入口 | Workflow state |
 
 详细协议见 [WORKFLOW-STATE.md](WORKFLOW-STATE.md)。
@@ -233,7 +241,7 @@ PrizmKit 不规定目标项目是否提交、忽略或共享生成的 `.prizmkit
 
 ### `prizmkit-workflow`
 
-提供正式需求的一键入口。它协调六个现有 lifecycle skills，始终复用同一个 `artifact_dir`，执行 review/test 修复路由，在环境阻塞时暂停，并最终进入 commit 确认。它仍然是 L1 交互式编排 skill，不是 L2 批量 pipeline runtime。
+提供正式需求的一键入口。它支持非交互式冷启动分层规则预检，协调六个现有 lifecycle skills，始终复用同一个 `artifact_dir`，执行 review/test 修复路由（含 `TEST_PASS + production_changed=true` 增量复核重入），在环境阻塞时暂停，并完成本地提交验证。它是交互式单需求协调器，不是批量流水线运行时。
 
 ### `prizmkit`
 
@@ -241,15 +249,15 @@ PrizmKit 不规定目标项目是否提交、忽略或共享生成的 `.prizmkit
 
 ### `prizmkit-init`
 
-提供推荐的一次性项目初始化。它是软前置，可以跳过。
+提供推荐的一次性项目初始化（Brownfield 核心模块 L2 深度初始化或 Greenfield L0 骨架、分层识别及可选基础设施快扫）。它是软前置，可以跳过。
 
 ### `prizmkit-prizm-docs`
 
-初始化、验证、迁移、修复或重建 Prizm 文档。它不是每个正式需求都要额外经过的阶段。
+覆盖 `Init`、`Hydrate`、`Note`、`Update`、`Status`、`Rebuild`、`Validate` 与 `Migrate` 全套文档操作，强制执行 Value/Cleanup 门禁、UTF-8 字节软目标（L0/L1 为 4096B，L2 为 6144B）与 16384B 安全熔断上限。它不是每个正式需求都要额外经过的阶段。
 
 ### `prizmkit-deploy`
 
-提供独立的部署与运维入口。不同目标的支持程度可能不同，并且始终受宿主权限、凭据和基础设施可用性限制。
+提供意图优先的快速路径部署与运维网关，依据项目与目标证据选择最小执行手册（项目原生工具、容器、远程 SSH 运行时、仓库托管平台或通用兜底方案），并支持通过 `prizmkit.deploy.json` 与 `.prizmkit/deploy/profiles/<profile-id>.json` 做 Schema 校验管理。不同目标的支持程度可能不同，并且始终受宿主权限、凭据和基础设施可用性限制。
 
 ## 平台兼容性
 
@@ -265,18 +273,18 @@ PrizmKit 不规定目标项目是否提交、忽略或共享生成的 `.prizmkit
 
 ## 范围与非目标
 
-第一版开源版本**不包含也不要求**：
+本开源 Skills 版本**不包含也不要求**：
 
-- `app-planner` 或其他 L2 planner；
+- `app-planner` 或其他多需求/批量规划器；
 - feature、bug 或 refactor 批量任务列表；
-- pipeline launcher 或自治 pipeline runtime；
+- pipeline launcher 或自治批量 pipeline runtime；
 - 多需求排队、调度或并行编排；
 - 每个平台都具备通用自动交接；
 - 每个部署目标都具备同等自动化能力；
 - 自动远程 push、包发布或版本管理；
 - 超出宿主沙箱、工具、凭据和环境范围的权限。
 
-未来可以将 `app-planner` 作为复杂绿地项目产品和架构规划的可选扩展，但它不是 L1 生命周期的隐藏依赖。
+部分 Skill 在检测到完整宿主环境安装的辅助脚本或内置基线规则（如 `.prizmkit/scripts/prizm-recall.py`、`.prizmkit/scripts/validate-prizm-docs.py` 或 `.prizmkit/rules/builtin/`）时会优先调用，缺失时则自动优雅降级。
 
 ## 仓库结构
 
@@ -295,11 +303,10 @@ PrizmKit-OpenSource/
     ├── SKILL.md
     ├── assets/
     ├── references/
-    ├── scripts/
-    └── tests/
+    └── scripts/
 ```
 
-每个 skill 目录只包含自身所需的 assets、references、scripts 和 tests。
+每个 skill 目录只包含自身所需的 assets、references 和 scripts。
 
 ## 安全
 

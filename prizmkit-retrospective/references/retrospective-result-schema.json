@@ -24,7 +24,8 @@
     },
     "reason": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "\\S"
     },
     "change_paths": {
       "type": "array",
@@ -88,8 +89,136 @@
       "type": "array",
       "items": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "\\S"
       }
+    },
+    "protected_removals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "entry", "justification"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^\\.prizmkit/prizm-docs/.+\\.prizm$",
+            "allOf": [
+              { "not": { "pattern": "\\\\" } },
+              { "not": { "pattern": "//" } },
+              { "not": { "pattern": "(?:^|/)\\.\\.?(?:/|$)" } }
+            ]
+          },
+          "entry": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "rule_evolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "updated_paths", "proposals"],
+      "properties": {
+        "status": {
+          "enum": ["RULES_UPDATED", "NO_RULE_CHANGE", "RULES_PROPOSED"]
+        },
+        "updated_paths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^\\.prizmkit/rules/(?:frontend|backend|database|mobile)-rules\\.md$"
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["target_path", "clause", "reason"],
+            "properties": {
+              "target_path": {
+                "type": "string",
+                "pattern": "^\\.prizmkit/rules/(?:frontend|backend|database|mobile)-rules\\.md$"
+              },
+              "clause": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "RULES_UPDATED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "updated_paths": {
+                "minItems": 1
+              },
+              "proposals": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_RULE_CHANGE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "updated_paths": {
+                "maxItems": 0
+              },
+              "proposals": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "RULES_PROPOSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "proposals": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "oneOf": [
@@ -121,6 +250,27 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": ["rule_evolution"],
+            "properties": {
+              "rule_evolution": {
+                "properties": {
+                  "updated_paths": {
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "validation": {
+                "minItems": 1
+              }
+            }
+          }
         }
       ]
     },
@@ -132,6 +282,16 @@
         "result": {
           "type": "null"
         }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": ["rule_evolution"]
+          },
+          {
+            "required": ["protected_removals"]
+          }
+        ]
       }
     }
   ]

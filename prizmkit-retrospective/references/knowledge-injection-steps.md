@@ -8,8 +8,9 @@ Gather candidate knowledge only from actual project changes in the exact validat
 - Current source content at those exact paths may clarify the diff.
 - Narrowly required unchanged source context (an interface, direct caller, direct dependent, or test) may be read only when an eligible diff raises a concrete ambiguity that cannot be resolved from the changed path itself.
 - Existing affected Prizm docs may be read only as update targets, pointer maps, protected-current-knowledge evidence, and duplicate/staleness checks.
+- When `{artifact_dir}/spec.md`, `{artifact_dir}/plan.md`, `{artifact_dir}/review-report.md`, or `{artifact_dir}/test-report.md` exist, inspect them strictly read-only alongside the validated source diff: extract durable `DECISIONS`/`REJECTED` rationale from `plan.md` and non-obvious defects or regression boundaries (`TRAPS`) from `review-report.md` / `test-report.md` only after verifying them against current source at `change_paths`.
 
-Generated artifacts, caller metadata, and existing Prizm text must not independently establish a candidate fact, expand `change_paths`, or turn an unrelated document into a target. `change_summary` is supporting context only. Reuse current Main-Agent source understanding when available, but do not treat lifecycle artifacts, completion notes, task IDs, or prior narrative as source evidence.
+Generated artifacts, caller metadata, and existing Prizm text must not independently establish a candidate fact, expand `change_paths`, or turn an unrelated document into a target. `change_summary` is supporting context only. Reuse current Main-Agent source understanding when available, but do not treat lifecycle artifacts, completion notes, task IDs, or prior narrative as source evidence. Keep `.prizmkit/` strictly out of `change_paths` and `documentation_paths`.
 
 ## 2. Apply the future-incorrect-modification Value Gate
 
@@ -56,17 +57,17 @@ Use `- <decision> — <durable rationale>` or `- REJECTED: <likely recurring alt
 
 ### Interfaces and behavior
 
-Retain only non-obvious public/wire contracts, data flow, side effects, dependencies, and observable boundaries whose absence could cause an incorrect modification. Omit signatures and structure that direct source reading makes obvious.
+Retain only non-obvious public/wire contracts, data flow, side effects, dependencies, and observable boundaries whose absence could cause an incorrect modification. Prefer concise English entries while preserving verbatim symbol names and identifiers. On unsharded single mirrored detail docs, `FILES:` may summarize the owned file role plus count (`<role summary> (<N> files)`) when full path enumeration adds low-value noise; semantic concern shards retain explicit disjoint file lists. Omit signatures and structure that direct source reading makes obvious.
 
 ## 4. Reconcile the current target before insertion
 
 For every bounded affected target:
 
-1. Read its current content and the necessary resolving direct parent/child pointers.
-2. Build the protected set defined by the structural sync procedure before removing anything.
+1. Read its current content, necessary resolving direct parent/child pointers (via `.prizmkit/scripts/prizm-recall.py` when installed, or pointer traversal), and any matching active `.prizmkit/rules/<layer>-rules.md` to deduplicate promoted rules.
+2. Build the protected set defined by the structural sync procedure before removing anything (`[CRITICAL]`/`[HIGH]` traps, `MUST`/`NEVER` rules, `REJECTED` decisions, contracts, invariants).
 3. Match by semantic meaning, not exact wording.
 4. Update the canonical entry in place when source changes an equivalent or conflicting fact; merge synonyms into one concise meaning.
-5. Remove only source-proven obsolete facts plus stale, derivable, duplicate, low-value, or parent-copied material outside the protected set.
+5. Remove only source-proven obsolete facts plus stale, derivable, duplicate, low-value, or parent-copied material; whenever a protected entry is legitimately removed or superseded rather than moved to a horizontal shard or promoted to `.prizmkit/rules/<layer>-rules.md`, record an explicit reason in `protected_removals`.
 6. Add a candidate only when it passes the Value Gate and no equivalent canonical entry remains.
 7. Preserve stable section and entry order; do not reorder unchanged entries or append alternate wording merely to make a diff.
 
@@ -75,8 +76,9 @@ Append-only injection is prohibited. Cleanup remains limited to the exact affect
 ## 5. Place knowledge at the lowest owning level
 
 - Module behavioral details, `INTERFACES`, `DATA_FLOW`, `TRAPS`, complete `RULES`, `DECISIONS`, and rejected alternatives belong in the most specific mirrored or deterministic semantic detail.
-- A real source-submodule boundary uses mirrored detail identity first.
-- A flat module uses a semantic concern detail only when the structural procedure proves stable deterministic identity, explicit non-overlapping source-file ownership, capacity need, complete terminal shape, and a resolving direct-module `DETAILS` pointer.
+- A real source-submodule boundary uses mirrored detail identity first (or horizontal sibling concern shards `<module>/.../<submodule>--<concern-slug>.prizm` under parent `DETAILS:` if protected knowledge exceeds the 6144B soft target after cleanup and deduplication).
+- A flat module uses a semantic concern detail only when the structural procedure proves stable deterministic identity, explicit non-overlapping source-file ownership, capacity need (`> 6144B` soft target), complete terminal shape, and a resolving direct-module `DETAILS` pointer.
+- Cross-module hazards appearing in two or more same-layer module details should be promoted in Phase B to `.prizmkit/rules/<layer>-rules.md` and referenced concisely instead of duplicated.
 - A direct module index keeps concise structure, navigation, critical summaries, and pointers; it does not copy complete child behavior.
 - The root project map keeps only concise navigation and genuinely project-wide/cross-module summaries. An exact eligible change must establish the project-wide fact; existing root text cannot create one.
 
@@ -90,4 +92,4 @@ If no candidate survives the Value Gate and structural reconciliation produces n
 
 ## 7. Enforce memory hygiene
 
-Before final candidate validation, remove CHANGELOG sections/files, UPDATED/date metadata, feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, and `.prizmkit/specs` or `.prizmkit/dev-pipeline` artifact paths. Never trade protected durable product/domain knowledge for traceability noise.
+Before final candidate validation, remove CHANGELOG sections/files, UPDATED/date metadata, feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, and `.prizmkit/specs/` or `.prizmkit/state/` artifact paths. Never trade protected durable product/domain knowledge for traceability noise.

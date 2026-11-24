@@ -2,14 +2,14 @@
 
 Local fixtures and side-effect-free contract tests may run without a deployment confirmation. A test crosses the real-resource boundary if it connects to or authenticates against a server, remote target/control plane, real database, credential store, external URL that creates meaningful traffic, or any resource that may create state, traffic, side effects, quota use, or cost.
 
-A “smoke test,” read-only label, sandbox label, free tier, dry-run flag, or non-production name does not bypass this boundary.
+A “smoke test,” read-only label, sandbox label, free tier, dry-run flag, or non-production name does not bypass this boundary. An ordinary deploy to a selected test/staging Profile remains a deployment, not a real-resource framework test; environment names never change the route.
 
 ## Deterministic Local Tests
 
 These may run normally when they use only local temporary fixtures and no external credentials or network:
 
 - capability availability and evidence-precedence cases;
-- immutable plan and confirmation-policy cases;
+- current→desired convergence and conditional-Gate cases;
 - operation/command/config schema parity;
 - JSON schema closed-shape and terminal-status checks;
 - Secret-like fixture redaction and persistence rejection;
@@ -38,18 +38,18 @@ Before any real-resource test, present one dedicated preview containing every fi
 
 Ask for separate explicit authorization of this exact preview. Approval of a feature, deployment plan, local test suite, or earlier smoke test is not real-resource test authorization. Any changed target, identity, action, effect, duration, cleanup, cost, or scope invalidates authorization.
 
-In a non-interactive session without exact authorization, do not connect. Return `WAITING_USER` with the non-sensitive preview or `BLOCKED` when the target/effects cannot be bounded.
+In a non-interactive session without exact authorization, do not connect. Return `WAITING_USER` with the non-sensitive preview when one decision can authorize the test, or `FAILED` when no safe bounded test path exists.
 
 ## Execution
 
 When authorized:
 
 1. revalidate target and authentication identity read-only;
-2. apply the ordinary deployment policy and all dedicated confirmations in addition to this test authorization;
+2. apply the ordinary deployment policy and every conditional Gate implicated by the test in addition to this separate authorization;
 3. execute only the previewed bounded actions;
 4. report progress without a universal duration promise;
 5. stop on any previewed condition, plan mismatch, unknown write outcome, credential boundary change, or unexpected cost/traffic/state;
-6. run layered verification and bounded redaction;
+6. run the target-appropriate required verification observations and bounded redaction;
 7. perform only authorized cleanup;
 8. verify cleanup independently and report residual resources.
 
@@ -66,7 +66,7 @@ Report the test result separately from cleanup:
 - cleanup actions and verification;
 - every residual resource and manual cleanup step.
 
-If the test passes but cleanup fails or cannot be verified, do not report an unqualified success. Return `FAILED` for a required cleanup failure or `BLOCKED` for an inaccessible/indeterminate cleanup boundary, and state that resources may remain.
+If the test passes but cleanup fails or cannot be verified, do not report an unqualified success. Return `WAITING_USER` when one exact inspection or cleanup action can resolve the residual, otherwise return `FAILED`; state that resources may remain.
 
 ## This Framework Feature's Test Boundary
 

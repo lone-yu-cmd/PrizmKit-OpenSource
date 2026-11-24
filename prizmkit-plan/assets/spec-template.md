@@ -3,6 +3,13 @@
 ## Overview
 [One paragraph describing the purpose and motivation]
 
+## Intent and Evidence
+- Confirmed intent: [User goal and successful outcome, expressed by complete meaning]
+- Confirmed facts: [Evidence-backed current state and constraints]
+- Evidence-backed inferences: [Inference + supporting evidence; delete if none]
+- Assumptions: [Low-risk, local, reversible assumptions + verification point; delete if none]
+- Unknowns: [Consequential unknowns use `[NEEDS CLARIFICATION]`; non-blocking unknowns retain their evidence status]
+
 ## Goals
 
 ### G-1: [Goal Title]
@@ -29,10 +36,12 @@
 - [Existing test suites that must continue to pass]
 
 ## Root Cause
-<!-- Include this section when the task is fixing a defect. Delete if not applicable. -->
+<!-- Include this section when the task is fixing a defect. Delete if not applicable. Do not invent a root cause merely to complete the template. -->
 - Error classification: [Runtime / Network / Auth / Data / Logic / Config / External]
-- Root cause: [specific code location and mechanism]
-- Affected files: [file list with line numbers]
+- Root-cause status: [confirmed / evidence-backed hypothesis / unknown]
+- Root cause or hypothesis: [specific mechanism when supported; otherwise state the bounded investigation question]
+- Evidence: [reproduction, failing test, trace, source observation, or other concrete basis]
+- Affected files: [evidence-backed file list with purpose; use unknown when not established]
 - Impact: [blast radius — which modules / features are affected]
 
 ## Dependencies
@@ -62,7 +71,8 @@
 - [Constraint 1]
 
 ## Clarifications
-[NEEDS CLARIFICATION]: [Ambiguous item]
+<!-- Use markers only for consequential ambiguity. Keep safe low-risk assumptions in Intent and Evidence instead of turning every uncertainty into a question. -->
+[NEEDS CLARIFICATION]: [Decision, materially different outcomes, and why confirmation is required]
 
 ## Review Checklist
 - [ ] All goals have acceptance criteria
@@ -70,4 +80,6 @@
 - [ ] Dependencies are identified
 - [ ] No implementation details (WHAT not HOW)
 - [ ] Behavior preservation defined (if modifying existing behavior)
-- [ ] Root cause identified with evidence (if fixing a defect)
+- [ ] Root cause is evidence-backed or explicitly labeled as hypothesis/unknown (if fixing a defect)
+- [ ] Facts, inferences, recommendations, assumptions, and unknowns are not conflated
+- [ ] Every goal has observable completion evidence and no scope item lacks a requirement or confirmed constraint

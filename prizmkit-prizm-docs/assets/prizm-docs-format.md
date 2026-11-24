@@ -32,8 +32,8 @@ WHY: Reduce AI hallucinations, minimize token waste, ensure AI has accurate proj
 HOW: Three-level progressive loading (L0 -> L1 -> L2) with task-scoped retrospective when code changes affect structure, interfaces, dependencies, behavior, or durable project knowledge.
 
 CORE_PRINCIPLES:
-- Token efficiency over human readability
-- Progressive disclosure (load only what is needed)
+- Token efficiency and concise English over human readability (retaining exact domain identifiers, symbol names, and paths verbatim)
+- Progressive disclosure (load only what is needed; use `.prizmkit/scripts/prizm-recall.py` for deterministic resolution when available)
 - Self-maintaining (framework owners reconcile managed docs without owning project Git policy)
 - Universal (language and framework agnostic)
 - Durable project knowledge over auxiliary history (decisions, traps, interfaces, dependencies)
@@ -41,12 +41,12 @@ CORE_PRINCIPLES:
 - Protected critical knowledge: preserve still-valid public/wire contracts, cross-module constraints, non-obvious dependencies, traps, decisions with necessary rationale, likely-to-recur rejected alternatives and reasons, side effects, and security/data-integrity/concurrency/transaction/compatibility rules
 - Rejected low-value material: omit source-derivable structure, task/change history, test inventories, temporary conclusions, stale statements, duplicate meanings, long procedures, low-value file lists, and child-owned behavioral detail copied into parents
 - Cleanup in place: Update and Rebuild read existing targets, update equivalent meanings in place, merge synonyms, remove stale/duplicate/derivable/parent-copied content, and add only genuinely new durable knowledge
-- Memory hygiene over traceability noise (no CHANGELOG sections/files, UPDATED/date metadata, feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs` / `.prizmkit/dev-pipeline` artifact paths)
-- Size-enforced (hard limits per level prevent bloat; no project-size override)
-- Capacity-aware (raw UTF-8 byte bands drive warnings and safe remediation; critical knowledge is never deleted merely to meet a check)
-- Lazy L2 generation (detail docs created when durable knowledge exists, not as placeholders during init)
-- Rules hierarchy (root.prizm RULES are authoritative, module RULES supplement only)
-- Three levels only (semantic concern documents are L2, never a fourth level or memory state machine)
+- Memory hygiene over traceability noise (no CHANGELOG sections/files, UPDATED/date metadata, feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs/` or `.prizmkit/state/` artifact paths)
+- Bounded soft targets (L0 4096B, L1 4096B, L2 6144B) with a 16384B hard safety fuse, unified via grouping and horizontal L2 sharding instead of raising hierarchy depth
+- Capacity-aware (raw UTF-8 byte bands drive warnings, horizontal sharding, and pre/post-write delta protection; critical knowledge is never deleted silently)
+- Value-gated L2 generation (brownfield Init generates source-evidenced core L2 docs within a bounded batch; greenfield Init stays L0-only; remaining structural modules expand on demand via Hydrate or retrospective; placeholder L2s are always prohibited)
+- Rules hierarchy (root.prizm RULES are authoritative; project-wide rules in `.prizmkit/rules/<layer>-rules.md` deduplicate shared cross-module traps; module RULES supplement only)
+- Three levels only (semantic concern documents and horizontal submodule shards remain L2, never a fourth level or memory state machine)
 
 ---
 
@@ -55,20 +55,20 @@ CORE_PRINCIPLES:
 ## 2.1 Progressive Loading Levels
 
 LEVELS:
-- L0: Root index. ALWAYS loaded at session start. Hard limit 4096 raw UTF-8 bytes.
+- L0: Root index. ALWAYS loaded at session start. Soft target 4096 raw UTF-8 bytes (hard safety fuse 16384B).
   FILE: exact .prizmkit/prizm-docs/root.prizm only
   CONTAINS: concise project meta, module summaries with pointers, build commands, tech stack, top rules
   DOES NOT CONTAIN: child-owned interfaces, data flow, TRAPS, DECISIONS, full rules, or copied behavioral detail
 
-- L1: Structural index. Loaded ON DEMAND when AI works in a module area. Hard limit 4096 raw UTF-8 bytes each.
+- L1: Structural index. Loaded ON DEMAND when AI works in a module area. Soft target 4096 raw UTF-8 bytes each (hard safety fuse 16384B).
   FILE: direct .prizm child of .prizmkit/prizm-docs/, excluding exact root.prizm
-  CONTAINS: concise module responsibility, source submodule pointers, semantic detail pointers, key navigation files, dependency summary, critical rules summary (1-3 only)
+  CONTAINS: concise module responsibility, source submodule pointers (or SUBDIR_GROUPS summaries), semantic detail pointers, key navigation files, dependency summary, critical rules summary (1-3 only)
   DOES NOT CONTAIN: interface signatures, data flow, TRAPS, DECISIONS, full rules, or content already complete in L2
 
-- L2: Behavioral detail. Loaded completely before modifying its owned source or when deep understanding is required. Hard limit 5120 raw UTF-8 bytes each.
-  FILE: every nested .prizm document below .prizmkit/prizm-docs/, whether mirrored source detail or semantic concern
+- L2: Behavioral detail. Loaded completely before modifying its owned source or when deep understanding is required. Soft target 6144 raw UTF-8 bytes each (hard safety fuse 16384B).
+  FILE: every nested .prizm document below .prizmkit/prizm-docs/, whether mirrored source detail (`<module>/<child>.prizm`), flat semantic concern (`<module>/<concern-slug>.prizm`), or horizontal submodule semantic shard (`<module>/.../<submodule>--<concern-slug>.prizm`)
   CONTAINS: Value-Gate-qualified public interfaces, data flow, rules, TRAPS, DECISIONS, domain-specific sections, and rejected approaches
-  IDENTITY: a real source submodule path takes precedence; a semantic concern remains an L2 document and never adds a level
+  IDENTITY: a real source submodule path takes precedence over an un-namespaced semantic slug; horizontal submodule shards use explicit `--<concern-slug>` naming under the owning parent and remain L2 documents without ever adding an L3 level
 
 PATH_CLASSIFICATION: Classification depends only on the repository-relative document path: exact root is L0, direct document children are L1, and nested documents are L2. Source depth, filename, module size, and Git state never change the level.
 
@@ -113,29 +113,30 @@ CONSISTENCY: Managed documentation behavior is identical across ignored, untrack
 ## 2.4 Capacity Classification and Remediation
 
 MEASUREMENT: exact raw UTF-8 bytes; never characters, lines, rounded kilobytes, or locale-dependent encoding
+LANGUAGE: prefer concise English for `.prizm` documentation entries to maximize information density per byte while retaining domain identifiers verbatim
 LEVEL_LIMITS:
-- L0: exact `.prizmkit/prizm-docs/root.prizm` -> 4096B
-- L1: direct `.prizm` child of `.prizmkit/prizm-docs/` -> 4096B
-- L2: nested `.prizm` document -> 5120B, including mirrored and semantic concern details
+- L0: exact `.prizmkit/prizm-docs/root.prizm` -> soft target 4096B, hard safety fuse 16384B
+- L1: direct `.prizm` child of `.prizmkit/prizm-docs/` -> soft target 4096B, hard safety fuse 16384B
+- L2: nested `.prizm` document -> soft target 6144B, hard safety fuse 16384B (mirrored and semantic concern details alike)
 BANDS:
-- normal: size * 100 < limit * 80
-- warning: size * 100 >= limit * 80 and size * 100 < limit * 90
-- strong-warning: size * 100 >= limit * 90 and size <= limit
-- error: size > limit
+- normal: size * 100 < soft_target * 90 (below 90%)
+- warning: size * 100 >= soft_target * 90 and size <= soft_target (90%–100%)
+- split-recommended: size > soft_target and size <= 16384
+- error: size > 16384
 TARGET_RANGE:
-- L0/L1 automatic remediation: 3277–3686B (80% to below 90%)
-- L2 automatic remediation: 4096–4607B (80% to below 90%)
-- Content naturally below 80% remains normal and is never padded to the target
+- L0/L1 automatic remediation: `<= 4096B` (aim cleanly within soft target without padding naturally concise output)
+- L2 automatic remediation: `<= 6144B` (aim cleanly within soft target without padding naturally concise output)
+- Trigger remediation uniformly whenever current size or a candidate write exceeds its soft target (`> 4096B` for L0/L1, `> 6144B` for L2)
 ACTION_ORDER:
 1. trim stale, derivable, procedural, historical, and low-value wording
-2. deduplicate repeated meanings and merge synonyms
-3. move child-owned behavior out of L0/L1 to a resolving child pointer
-4. semantic-split an eligible flat module's unrelated stable concerns into deterministic L2 documents
-PRESERVATION: establish protected critical knowledge before remediation; never remove still-valid contracts, constraints, dependencies, traps, decisions, side effects, or safety/integrity rules merely to reduce bytes
-COMPLETION: after automatic cleanup or split, measure every affected parent and child; each stays within its hard limit and remediation aims for the target range without padding naturally concise output; warning-range targets remain valid and visible; unresolved hard-limit errors fail validation
-REPORT_ORDER: non-normal entries sort by exact descending utilization using integer ratio comparison, then repository-relative path ascending for ties
-REPORT_FIELDS: path, level, current raw bytes, hard limit, utilization band, target range, and actionable trim, deduplicate, move-to-child, or semantic-split guidance
-EXIT: warning and strong-warning diagnostics alone do not fail Validate; hard-limit or format errors fail and cannot be downgraded
+2. deduplicate repeated meanings, merge synonyms, and reference promoted `.prizmkit/rules/<layer>-rules.md` rules instead of duplicating them verbatim
+3. move child-owned behavior out of L0/L1 to a resolving child pointer (or organize many direct subdirs with L1 `SUBDIR_GROUPS:`)
+4. semantic-split an oversized flat module OR any oversized real submodule horizontally into deterministic L2 concern documents (`<module>/<concern-slug>.prizm` or `<module>/.../<submodule>--<concern-slug>.prizm`)
+PRESERVATION: establish a pre-write `--snapshot` and protected critical knowledge inventory (`[CRITICAL]`/`[HIGH]` traps, `MUST`/`NEVER` rules, `REJECTED` decisions) before remediation; never remove still-valid contracts, constraints, dependencies, traps, decisions, side effects, or safety/integrity rules merely to reduce bytes; verify post-write preservation with `--verify-delta` (recording explicit reasons in `protected_removals` for any legitimate deletion) or roll back via `--restore`
+COMPLETION: after automatic cleanup or split, measure every affected parent and child; each remains within its soft target (or explicitly below the 16384B hard fuse when semantic sharding cannot subdivide further); unresolved `> 16384B` hard-fuse errors fail validation
+REPORT_ORDER: non-normal entries sort by exact descending utilization ratio relative to soft target, then repository-relative path ascending for ties
+REPORT_FIELDS: path, level, current raw bytes, soft target, hard fuse, utilization band, target range, and actionable trim, deduplicate, move-to-child, group, or horizontal semantic-split guidance
+EXIT: warning and split-recommended diagnostics alone do not fail Validate; > 16384B hard-fuse, delta-loss, or format errors fail and cannot be downgraded
 
 ---
 
@@ -174,6 +175,13 @@ TEMPLATE:
   - NEVER: <project-wide prohibition>
   - PREFER: <project-wide preference>
 
+  LAYER_RULES:
+  - frontend -> .prizmkit/rules/frontend-rules.md
+  - backend -> .prizmkit/rules/backend-rules.md
+  - database -> .prizmkit/rules/database-rules.md
+  - mobile -> .prizmkit/rules/mobile-rules.md
+  (Optional. Include only configured layers. Omit the key when no layer file was written. Never place these paths in RULES.)
+
   PATTERNS:
   - <pattern-name>: <one-line description of code pattern used across project>
 
@@ -187,17 +195,21 @@ TEMPLATE:
   - REJECTED: <rejected approach + why>
 
 CONSTRAINTS:
-- Hard limit 4096 raw UTF-8 bytes; project size never raises it
+- Soft budget target 4096 raw UTF-8 bytes (utilization bands classify growth and recommend MODULE_GROUPS or compression); 16384B is the absolute structural hard safety fuse (project size never raises the safety fuse)
 - Every line must be a KEY: value pair or a list item
 - MODULE_INDEX must have arrow pointer (->) for every entry
 - MODULE_INDEX and MODULE_GROUPS entries point to direct-child L1 documents only
 - RULES limited to 5-10 most critical conventions
+- RULES is MUST/NEVER (and optional PREFER), never a file-pointer list
+- LAYER_RULES is optional; entries use arrow pointers only to `.prizmkit/rules/frontend-rules.md`, `.prizmkit/rules/backend-rules.md`, `.prizmkit/rules/database-rules.md`, and `.prizmkit/rules/mobile-rules.md`
+- Omit skipped layers from LAYER_RULES; omit the key entirely when no layer file was written
+- Init, Update, Rebuild, and Retrospective preserve an existing LAYER_RULES block analogously to PROJECT_BRIEF and do not convert it into MUST/NEVER RULES entries
 - No prose paragraphs
 - root.prizm RULES are AUTHORITATIVE: they override any conflicting L1/L2 RULES
 
 ### MODULE_GROUPS (capacity-safe alternative to MODULE_INDEX)
 
-When MODULE_INDEX cannot retain the required concise module map within the L0 4096B hard limit, replace it with MODULE_GROUPS. More than 15 modules is a mandatory grouping trigger, but measured L0 capacity may require grouping earlier. Group modules by stable functional domain; never raise the L0 limit or add a project-size override:
+When MODULE_INDEX exceeds or approaches the L0 4096B soft target, replace it with MODULE_GROUPS. More than 15 modules is a mandatory grouping trigger, and measured L0 capacity may require grouping earlier so L0 stays scannable within the 16384B hard safety fuse. Group modules by stable functional domain; never add a project-size override beyond the safety fuse:
 
   MODULE_GROUPS:
     <domain-name>:
@@ -208,7 +220,7 @@ When MODULE_INDEX cannot retain the required concise module map within the L0 40
 
 CONSTRAINTS for MODULE_GROUPS:
 - Exactly ONE of MODULE_INDEX or MODULE_GROUPS must be present in root.prizm (not both)
-- Grouping changes navigation shape only; L0 remains a concise summary/pointer map and the 4096B hard limit is unchanged
+- Grouping changes navigation shape only; L0 remains a concise summary/pointer map within the 4096B soft target and 16384B hard safety fuse
 - Domain names: lowercase, descriptive (e.g., api, frontend, infrastructure, shared, data)
 - 3-8 domains is the ideal range
 - Each module appears in exactly one domain
@@ -237,9 +249,14 @@ TEMPLATE:
   SUBDIRS:
   - <name>/: <one-line source-submodule summary>. -> .prizmkit/prizm-docs/<child-path>.prizm
 
+  SUBDIR_GROUPS:
+  - <group-name> (<N> dirs: <dir1>, <dir2>, ...): <one-line role summary> -> .prizmkit/prizm-docs/<group-or-child-path>.prizm
+  (Optional grouping when a module has many direct subdirectories that would push L1 above 4096B.)
+
   DETAILS:
   - <concern-slug>: <one-line stable behavior summary> -> .prizmkit/prizm-docs/<module>/<concern-slug>.prizm
-  (DETAILS is present only for semantic concern L2 documents in a flat module. SUBDIRS owns real source-submodule pointers.)
+  - <submodule>/<concern-slug>: <one-line stable behavior summary> -> .prizmkit/prizm-docs/<module>/.../<submodule>--<concern-slug>.prizm
+  (DETAILS owns semantic concern L2 pointers for both flat modules and horizontal submodule concern splits. SUBDIRS owns unsharded mirrored real source-submodule pointers.)
 
   KEY_FILES:
   - <filename>: <role/purpose>
@@ -253,14 +270,14 @@ TEMPLATE:
   - MUST: <1-3 most critical module-specific rules only — full list in L2>
 
 CONSTRAINTS:
-- Hard limit 4096 raw UTF-8 bytes; project size never raises it
+- Soft target 4096 raw UTF-8 bytes (hard safety fuse 16384B); project expansion never requires creating an L3 level
 - L1 is a STRUCTURAL INDEX — it answers "what exists here" not "how it works"
 - DOES NOT CONTAIN: INTERFACES, DATA_FLOW, TRAPS, DECISIONS, full RULES, or copied L2 behavioral content
 - RULES: summary only, max 3 entries of the most critical constraints. Full rules in L2.
 - DEPENDENCIES has 3 sub-categories (imports, imported-by, external)
-- SUBDIRS entries point only to mirrored real source-submodule details; each pointer must resolve
-- DETAILS entries use exactly `- <concern-slug>: <one-line stable behavior summary> -> .prizmkit/prizm-docs/<module>/<concern-slug>.prizm`; each pointer must resolve to one semantic L2 whose MODULE and CONCERN match
-- A real source-submodule path takes precedence over the same semantic slug; ambiguity or collision blocks semantic detail creation
+- SUBDIRS entries point only to mirrored real source-submodule details; SUBDIR_GROUPS groups dense directory fan-outs; every pointer must resolve
+- DETAILS entries point either to `<module>/<concern-slug>.prizm` (flat module) or `<module>/.../<submodule>--<concern-slug>.prizm` (horizontal submodule shard); each pointer must resolve to one L2 whose MODULE and CONCERN match
+- An unsharded mirrored real submodule doc (`<submodule>.prizm`) must not coexist with sharded sibling `<submodule>--*.prizm` docs for the same submodule; ambiguity or overlap blocks creation
 - KEY_FILES lists only navigation-critical files that pass the Value Gate (max 10-15, often fewer); never use it as a file inventory
 - If a child L2 contains the complete rule, interface, trap, decision, or data flow, L1 keeps only the shortest useful summary and pointer
 - RULES may only SUPPLEMENT root.prizm RULES with module-specific exceptions, never contradict them
@@ -280,7 +297,7 @@ COMMON_TEMPLATE:
   MODULE: <source-submodule path for mirrored detail, or flat parent module path for semantic detail>
   CONCERN: <stable concern identity> | SLUG: <concern-slug>
   (CONCERN is required only for semantic concern details and prohibited on mirrored source-submodule details.)
-  FILES: <comma-separated repository-relative source files owned by this detail>
+  FILES: <comma-separated repository-relative source files owned by this detail, or `<one-line role summary> (<N> files)` on an unsharded single mirrored detail>
   RESPONSIBILITY: <one-line durable behavior boundary>
 
   INTERFACES:
@@ -315,17 +332,18 @@ REQUIRED_FIELDS:
 - Mirrored source-submodule L2: MODULE, FILES, RESPONSIBILITY, INTERFACES, KEY_FILES, DEPENDENCIES, TRAPS. DATA_FLOW, RULES, DECISIONS, and domain-specific sections are present only when facts pass the Value Gate, preserving existing mirrored-document compatibility.
 - Semantic concern L2 complete terminal shape: MODULE, CONCERN, FILES, RESPONSIBILITY, INTERFACES, DATA_FLOW, KEY_FILES, DEPENDENCIES, RULES, TRAPS, DECISIONS
 - In a semantic concern L2, if a required behavioral section has no fact that passes the Value Gate, render the section as `<SECTION>: none`; never invent filler to populate it
+- In a mirrored source-submodule L2, optional sections (DATA_FLOW, RULES, DECISIONS, and domain-specific sections) are omitted when no fact passes the Value Gate; if a required behavioral field such as INTERFACES or TRAPS has no source-evidenced fact passing the Value Gate, render it inline as `INTERFACES: none` or `TRAPS: none` (never as a bullet item `- none`) rather than fabricating entries
 - DOMAIN-SPECIFIC sections are optional and contain only Value-Gate-qualified facts
 
 SEMANTIC_CONCERN_TERMINAL_SHAPE:
-- Eligibility: a flat source module has multiple stable behavior concerns and required protected knowledge cannot fit one L2 within 5120B after Value/Cleanup filtering
-- Path: `.prizmkit/prizm-docs/<module>/<concern-slug>.prizm`; it is L2, not a new documentation level
-- MODULE: exact flat source module path
+- Eligibility: either a flat source module OR any real source submodule has multiple stable behavior concerns and Value-Gate-qualified protected knowledge (after trimming/deduplicating and promoting cross-module rules) cannot fit one L2 within the 6144B soft target
+- Path: `.prizmkit/prizm-docs/<module>/<concern-slug>.prizm` for flat modules, or `.prizmkit/prizm-docs/<module>/.../<submodule>--<concern-slug>.prizm` for horizontal submodule splits; both remain L2 documents and never introduce an L3 level
+- MODULE: exact owning source module or submodule path
 - CONCERN: stable source-evidenced product/domain behavior name plus its deterministic slug
-- FILES: non-empty exhaustive list of repository-relative source files owned by this concern
-- Ownership: sibling semantic concerns have explicit non-overlapping FILES; unclear or overlapping ownership blocks automatic creation
-- Parent: exactly one L1 DETAILS entry using the Section 3.2 grammar resolves to the semantic file; the slug, path, MODULE, and CONCERN must agree
-- Mirrored precedence: if a real source submodule maps to the same path, the mirrored submodule owns it and semantic creation is blocked pending a different unambiguous concern identity
+- FILES: non-empty exhaustive list of repository-relative source files owned by this concern shard (on unsharded mirrored L2s, `FILES:` may alternatively be a concise one-line role summary plus explicit file count `(<N> files)` when listing every file is noisy; sharded semantic L2s always keep disjoint explicit file lists)
+- Ownership: sibling semantic concerns under the same parent module or submodule must have non-overlapping FILES; unclear or overlapping ownership blocks automatic creation
+- Parent: parent L1 DETAILS entry resolves to the semantic file (and for submodule horizontal splits, replaces any unsharded `<submodule>.prizm` entry in SUBDIRS — unsharded and `--<concern-slug>` shards must not coexist for the same submodule); the slug, path, MODULE, and CONCERN must agree
+- Mirrored precedence: an un-namespaced path identical to a real source submodule belongs to that mirrored submodule; horizontal semantic sharding of that submodule must use explicit `<submodule>--<concern-slug>.prizm` naming
 - Terminal outcomes: write the complete required shape, or report the ambiguity/collision/ownership blocker and required manual decision; never emit a partial semantic file
 
 DOMAIN_SPECIFIC_SECTION_EXAMPLES:
@@ -336,7 +354,7 @@ DOMAIN_SPECIFIC_SECTION_EXAMPLES:
 - For UI components: PROPS, EVENTS, SLOTS, STYLES
 
 CONSTRAINTS:
-- Hard limit 5120 raw UTF-8 bytes; project size never raises it
+- Soft budget target 6144 raw UTF-8 bytes (growth past 6144B triggers horizontal semantic sharding or compression per Sections 3.3 and 5.4); 16384B is the absolute structural hard safety fuse
 - L2 is the BEHAVIORAL DETAIL — it answers only non-obvious "how it works, what can go wrong, what was decided" questions that pass the Value Gate
 - INTERFACES lists only non-obvious PUBLIC/EXPORTED or wire contracts; omit source-derivable signatures as `INTERFACES: none`
 - DATA_FLOW records only flows or side effects whose absence could cause an incorrect modification
@@ -354,7 +372,7 @@ CONSTRAINTS:
 
 TEMPORAL_INFO: Change timing and edit history are outside Prizm memory; use project history when the project provides it.
 AUXILIARY_FIELDS: Do not generate CHANGELOG or UPDATED fields in .prizm files.
-WORKFLOW_METADATA: Do not write feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs` / `.prizmkit/dev-pipeline` artifact paths into .prizm files.
+WORKFLOW_METADATA: Do not write feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs/` or `.prizmkit/state/` artifact paths into .prizm files.
 RATIONALE: Keep project memory focused on durable architecture, interfaces, dependencies, traps, rules, and decisions.
 
 ---
@@ -394,19 +412,18 @@ app/services/                 (parent L1 SUBDIRS pointer)           .prizmkit/pr
 ## 5.3 Discovery Rule
 
 FOR any source file at path P:
-  1. Resolve its top-level source module M through the root MODULE_INDEX or MODULE_GROUPS pointer to direct-child L1 `.prizmkit/prizm-docs/<M>.prizm`
-  2. Read that complete L1 and resolve the one mirrored SUBDIRS or semantic DETAILS pointer that owns P
-  3. Mirrored source-submodule identity has precedence; for a flat module, semantic FILES ownership selects the detail
-  4. Before modifying P, read the complete selected L2 and complete resolving parent/child pointer documents
+  1. Resolve its top-level source module M through root MODULE_INDEX or MODULE_GROUPS to direct-child L1 `.prizmkit/prizm-docs/<M>.prizm` (or invoke `.prizmkit/scripts/prizm-recall.py --files P` when installed for deterministic resolution)
+  2. Read that complete L1 and resolve the matching SUBDIRS, SUBDIR_GROUPS, or semantic DETAILS pointer that owns P
+  3. An unsharded mirrored `<submodule>.prizm` takes precedence over un-namespaced slugs; when a flat module or submodule is horizontally sharded via DETAILS, semantic FILES ownership selects the matching concern shard
+  4. Before modifying P, read the complete selected L2, resolving parent/child pointer documents, and 1-hop related dependent L2 docs
   5. If ownership is absent, overlaps, or disagrees with its pointer, report ambiguity instead of guessing
-  6. If no relevant L2 exists, inspect only the bounded source files needed for P and proceed without creating a placeholder; documentation creation remains an owning retrospective/repair operation
+  6. If no relevant L2 exists, inspect only the bounded source files needed for P and proceed without creating a placeholder; documentation creation remains an owning brownfield-core-init, hydrate, retrospective, or repair operation
 
 ## 5.4 Deterministic Semantic Concern Identity
 
 ELIGIBILITY:
-- The source module is flat: the concern is not already a real source submodule that can use mirrored identity
-- Current source proves multiple stable product/domain behavior boundaries
-- Required protected knowledge cannot fit one 5120B L2 after the Value Gate, Cleanup Gate, deduplication, and concise wording
+- Either a flat source module OR a real source submodule has multiple stable product/domain behavior boundaries
+- Required protected knowledge cannot fit one 6144B soft-target L2 after the Value Gate, Cleanup Gate, layer-rule deduplication, and concise English wording
 
 SLUG_ALGORITHM:
 1. Choose one concise stable product/domain behavior concern name evidenced by current source responsibility; task, feature, bug, session, workflow, branch, temporary initiative, and file-count labels are invalid identities.
@@ -417,18 +434,19 @@ SLUG_ALGORITHM:
 6. Compare the result with every sibling semantic CONCERN slug, sibling DETAILS entry, and mirrored source-submodule path before creating a file.
 
 OWNERSHIP_RULES:
-- FILES uses normalized repository-relative source paths and is non-empty.
-- Each owned file belongs to exactly one sibling semantic concern. Do not silently duplicate or overlap ownership.
-- Source files outside the flat module, unclear multi-concern files, unstable behavior boundaries, empty slugs, and one slug mapping to multiple concern meanings require a manual ownership/identity decision.
+- On sharded semantic concern L2 docs (flat module or horizontal submodule split), FILES uses normalized repository-relative source paths and is non-empty, and each owned file belongs to exactly one sibling semantic concern without silent overlap.
+- On unsharded single mirrored L2 docs, FILES may list repository-relative source files or give a concise one-line role summary with explicit count (`<role summary> (<N> files)`) when file enumeration is low-value noise.
+- Source files outside the owning module/submodule, unclear multi-concern files, unstable behavior boundaries, empty slugs, and one slug mapping to multiple concern meanings require a manual ownership/identity decision.
 
 COLLISION_OUTCOME:
-- If normalized identities collide, a semantic slug collides with a mirrored source-submodule path, or concern/FILES ownership is ambiguous, do not create or rename a detail arbitrarily.
+- If normalized identities collide, an un-namespaced flat slug collides with a mirrored source-submodule path, an unsharded `<submodule>.prizm` would coexist with `<submodule>--*.prizm` shards, or concern/FILES ownership is ambiguous, do not create or rename a detail arbitrarily.
 - Report the candidate identities, colliding path or overlapping files, and the manual decision required.
 - Never use task IDs, numeric suffixes (`-2`, `-003`), timestamps, branch names, or silent overlapping documents to resolve the collision.
 
 POINTER_RESOLUTION:
-- Semantic path = `.prizmkit/prizm-docs/<module>/<concern-slug>.prizm`.
-- Parent L1 contains exactly one matching DETAILS entry; the target exists; target MODULE equals `<module>`; target CONCERN slug equals `<concern-slug>`; target FILES satisfies ownership rules.
+- Flat module semantic path = `.prizmkit/prizm-docs/<module>/<concern-slug>.prizm`.
+- Horizontal submodule semantic path = `.prizmkit/prizm-docs/<module>/.../<submodule>--<concern-slug>.prizm`.
+- Parent L1 contains a matching DETAILS entry; the target exists; target MODULE equals owning `<module>` (or `<module>/.../<submodule>`); target CONCERN slug equals `<concern-slug>`; target FILES satisfies ownership rules.
 - A semantic concern remains at L2. Do not create L3, a fourth level, a memory state machine, or a scoring system.
 
 ---
@@ -472,7 +490,7 @@ NEVER: Load L2 for unrelated modules
 NEVER: Skip exact root when it exists
 NEVER: Create placeholder L2 during context loading
 MUST: Read relevant L2 and resolving pointer documents completely before source modification
-PREFER: Navigate root -> direct L1 -> nested L2
+PREFER: Navigate root -> direct L1 -> nested L2 (or invoke `.prizmkit/scripts/prizm-recall.py` when installed to resolve target + 1-hop related docs deterministically)
 PREFER: Keep source fallback bounded to the target and concrete dependency ambiguity
 
 ---
@@ -506,16 +524,16 @@ APPLIES: Init, Update, Rebuild, and Migrate evaluate every candidate through thi
 
 ## 7.3 Cleanup Gate
 
-TRIGGER: Before Update or Rebuild writes an existing target
+TRIGGER: Before Update, Rebuild, Note, Hydrate, or retrospective writes an existing target
 STEPS:
-1. Read the current target and its parent/child pointers; never use append-only synchronization or delete-first regeneration.
-2. Verify every current fact against source and build the protected set of still-valid contracts, constraints, dependencies, traps, decisions, side effects, and safety/integrity rules.
-3. Match candidate and existing facts by semantic meaning. Update one equivalent entry in place and merge synonyms instead of appending alternate wording.
-4. Remove stale, duplicate, source-derivable, low-value, and parent-copied material.
+1. Read the current target and its parent/child pointers, plus active `.prizmkit/rules/<layer>-rules.md` to avoid duplicating promoted rules; never use append-only synchronization or delete-first regeneration.
+2. Take a Git-independent pre-write snapshot (`validate-prizm-docs.py --snapshot`) before modifying targets, verify every current fact against source, and build the protected set of still-valid contracts, constraints, dependencies, traps (`[CRITICAL]`/`[HIGH]`), `MUST`/`NEVER` rules, decisions (`REJECTED`), side effects, and safety/integrity rules.
+3. Match candidate and existing facts by semantic meaning. Update one equivalent entry in place and merge synonyms instead of appending alternate wording. Keep `TRAPS` capped cleanly or annotate each trap with `REF:` / `STALE_IF:` anchors once `> 8` entries exist.
+4. Remove stale, duplicate, source-derivable, low-value, and parent-copied material; record explicit reasons if any `[CRITICAL]`/`[HIGH]` trap, `MUST`/`NEVER` rule, or `REJECTED` decision is legitimately removed or superseded.
 5. Add only genuinely new durable facts that pass the Value Gate and have no equivalent entry.
-6. Reconcile bottom-up: L2 owns behavior; L1 owns concise structure and SUBDIRS/DETAILS pointers; L0 owns the concise project map.
-7. Measure raw UTF-8 capacity. If automatic remediation is required, follow Section 2.4 and preserve the protected set.
-BLOCK: If protected knowledge cannot fit after safe movement or an unambiguous semantic split, report the blocker and required manual decision; never delete it for capacity.
+6. Reconcile bottom-up: L2 owns behavior; L1 owns concise structure, SUBDIR_GROUPS, and SUBDIRS/DETAILS pointers; L0 owns the concise project map.
+7. Measure raw UTF-8 capacity. When current or candidate bytes exceed the soft target (4096B L0/L1, 6144B L2), follow Section 2.4 remediation (trim -> deduplicate -> promote cross-module traps -> horizontal L2 shard / SUBDIR_GROUPS) and verify preservation via `--verify-delta` (using `--restore` on failure).
+BLOCK: If protected knowledge cannot fit below the 16384B hard safety fuse after safe movement or horizontal semantic split, report the blocker and required manual decision; never delete protected entries silently for capacity.
 
 ## 7.4 Update Decision Logic
 
@@ -527,7 +545,7 @@ DETAILED_STEPS: → ${SKILL_DIR}/references/op-update.md
 
 NEVER: Add CHANGELOG sections or changelog.prizm during doc sync.
 NEVER: Add UPDATED/date/time fields to .prizm files.
-NEVER: Add workflow metadata such as feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs` / `.prizmkit/dev-pipeline` artifact paths.
+NEVER: Add workflow metadata such as feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs/` or `.prizmkit/state/` artifact paths.
 RATIONALE: Temporal and workflow history is outside Prizm memory; .prizm files store only durable project knowledge regardless of Git tracking policy.
 
 ---
@@ -548,16 +566,16 @@ NEVER: Stale information (update or delete, never leave outdated entries)
 NEVER: Full file contents or large code blocks (summarize purpose and interfaces)
 NEVER: TODO items or future plans (those belong in issue trackers)
 NEVER: Session-specific context or conversation history (docs are session-independent)
-NEVER: Workflow metadata such as feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs` / `.prizmkit/dev-pipeline` artifact paths
+NEVER: Workflow metadata such as feature/bug/refactor/task/session/run/pipeline/workflow IDs, branch names, absolute worktree paths, or `.prizmkit/specs/` or `.prizmkit/state/` artifact paths
 NEVER: CHANGELOG sections, changelog.prizm, or update-history sections
 NEVER: Flowcharts, diagrams, mermaid blocks, or ASCII art (wastes tokens, AI cannot parse visually)
 NEVER: Markdown headers (## / ###) inside .prizm files (use ALL CAPS KEY: format instead)
 NEVER: Rewrite entire .prizm files on update (modify only affected sections)
 NEVER: Delete still-valid critical knowledge merely to cross a capacity threshold
-NEVER: Raise 4096B/4096B/5120B hard limits for project size or trim only to one byte below a limit when automatic remediation is required
+NEVER: Bypass soft-target remediation or exceed the 16384B hard safety fuse instead of trimming, grouping, promoting cross-module rules, or splitting horizontally across L2 concern shards
 NEVER: Create task-named, numbered, timestamped, colliding, ambiguous, or silently overlapping semantic concern documents
 NEVER: Add L3, a fourth documentation level, a memory state machine, or a fact scoring system
-NEVER: TRAPS entries without severity prefix ([CRITICAL], [HIGH], or [LOW])
+NEVER: TRAPS entries without severity prefix ([CRITICAL], [HIGH], or [LOW]), or > 8 TRAPS without explicit `REF:` / `STALE_IF:` anchors
 
 ---
 
@@ -569,9 +587,9 @@ OPERATION: Init (invoked via prizmkit-prizm-docs skill)
 PRECONDITION: No .prizmkit/prizm-docs/ directory exists (or user confirms overwrite)
 
 INPUT: Project root directory
-OUTPUT: .prizmkit/prizm-docs/ with root.prizm and L1 docs for discovered modules
+OUTPUT: .prizmkit/prizm-docs/ with minimal root.prizm (L0 only, zero L1/L2) for greenfield projects, or root.prizm (L0), direct-child L1 structural indexes, and source-evidenced core L2 documents for brownfield projects
 
-SUMMARY: Detect project type → discover modules (MODULE_DISCOVERY_CRITERIA) → apply Value Gate to every candidate → create mirrored directory structure → generate concise root.prizm (L0) and L1 pointer indexes → skip placeholder L2 (lazy) → configure hook → validate format/capacity/pointers → report.
+SUMMARY: Detect project type and greenfield/brownfield mode → (greenfield: write minimal L0 root.prizm only) / (brownfield: discover modules (MODULE_DISCOVERY_CRITERIA) → select qualifying core modules using the six high-signal criteria and keep excluded edge/utility/static/test directories structural-only in L1 without `->` → deep-read up to 5–8 ranked core modules sequentially under the Value Gate (>=2 non-obvious facts, inline `TRAPS: none` when none is source-evidenced, strictly no placeholders) → group dense L1 directories with `SUBDIR_GROUPS:` and split L2 > 6144B soft target horizontally via `--<concern-slug>.prizm` → write bottom-up L2->L1->L0 with `--snapshot`/`--verify-delta`/exact-byte rollback) → configure hook → validate format/capacity/pointers/paths → report (suggesting `Hydrate` for remaining structural-only directories in output only, never in `.prizm` files).
 
 DETAILED_STEPS: → ${SKILL_DIR}/references/op-init.md
 
@@ -588,16 +606,15 @@ A directory does NOT qualify if ALL of the following are true:
 - Contains only vendored/third-party code
 - Is in the EXCLUDE list
 
-HIERARCHY RULE: if directory X lives inside top-level module M, X is a sub-module of M — NOT a separate top-level module. Its durable behavioral detail uses the mirrored L2 path. Semantic concern identity is considered only for a flat module under Section 5.4.
+HIERARCHY RULE: if directory X lives inside top-level module M, X is a sub-module of M — NOT a separate top-level module. Its durable behavioral detail remains an L2 document (`<M>/<X>.prizm` when unsharded, or horizontal `<M>/.../<X>--<concern-slug>.prizm` shards under Section 5.4 when exceeding 6144B). Never create L3.
 
-CAPACITY RULE: use MODULE_GROUPS whenever MODULE_INDEX cannot fit L0 within 4096B. Do not change hard limits for project size. Init does not create semantic or mirrored L2 placeholders; later Update/Rebuild/Migrate may create complete L2 documents when durable knowledge and unambiguous identity exist.
+CAPACITY RULE: use MODULE_GROUPS whenever MODULE_INDEX exceeds L0's 4096B soft target, and SUBDIR_GROUPS whenever L1 direct subdirectories exceed L1's 4096B soft target; keep every `.prizm` file strictly <= 16384B. Init strictly prohibits placeholder L2s; brownfield Init generates only source-evidenced core L2s within the 5–8 module sequential batch budget (splitting flat or submodule L2s horizontally whenever exceeding the 6144B soft target after cleanup), while greenfield Init stays L0-only. Later Hydrate, Note, Update, Rebuild, Migrate, or retrospective passes create complete L2 documents for remaining structural-only modules when durable knowledge and unambiguous identity exist.
 
-EXCLUDE: .git/, node_modules/, vendor/, build/, dist/, __pycache__/, target/, bin/, .claude/, .codebuddy/, .codex/, .agents/, .pi/, .prizmkit/
-SOURCE_BOUNDARY: Excluding `.prizmkit/` excludes the installed Runtime at `.prizmkit/dev-pipeline/`; never exclude a repository's canonical top-level `dev-pipeline/` source module by basename.
+EXCLUDE: .git/, node_modules/, vendor/, build/, dist/, __pycache__/, target/, bin/, .claude/, .codebuddy/, .codex/, .agent/, .agents/, .pi/, .cursor/, .prizmkit/
 
 ## 9.2 Post-Init Behavior
 
-After initialization, L2 docs are created incrementally by retrospective when changed source files provide meaningful behavior or durable knowledge:
+After initialization, non-core modules and any remaining unexpanded core candidates beyond the Init batch gain L2 docs incrementally through retrospective or explicit rebuild/repair when durable knowledge exists:
 
 ON_MODIFY trigger:
 - Before editing a file in sub-module S within module M:
@@ -606,8 +623,8 @@ ON_MODIFY trigger:
   ELSE:
     AI reads bounded relevant source files as fallback, creates no placeholder, and proceeds with the modification.
 - After the change, `/prizmkit-retrospective` creates L2 only when candidate interfaces, data flow, traps, or decisions pass the Value Gate.
-- Real source submodules retain mirrored paths. A flat-module semantic detail follows Sections 3.3 and 5.4 and blocks on ambiguous concern identity, slug collision, or overlapping ownership.
-- This keeps initialization lightweight while still capturing L2 depth when real durable context exists.
+- Real source submodules normally use mirrored paths (`<M>/<S>.prizm`), and either a flat module or an oversized real submodule >6144B may split horizontally by independent concern into semantic L2 shards (`<M>/<concern-slug>.prizm` or `<M>/.../<S>--<concern-slug>.prizm` via `DETAILS:`) with deterministic identity and explicit non-overlapping `FILES:` ownership per Sections 3.3 and 5.4; block on ambiguous concern identity, slug collision, or overlapping ownership.
+- This pairs immediate brownfield core L2 depth with bounded context cost while expanding remaining modules incrementally when real durable context exists.
 
 ON_DEEP_READ trigger:
 - When AI needs to deeply understand a module but not modify it (e.g., code review, architecture analysis, dependency tracing, explaining complex logic):
@@ -626,10 +643,12 @@ The Prizm skill is defined at: ${SKILL_DIR}/SKILL.md
 OPERATIONS (all invoked via the prizmkit-prizm-docs skill):
 
   Init       - Bootstrap .prizmkit/prizm-docs/ for a new project. → ${SKILL_DIR}/references/op-init.md
+  Hydrate    - Expand remaining structural-only L1 directories into L2 in bounded batches. → ${SKILL_DIR}/references/op-hydrate.md
+  Note       - Fast incremental injection of one explicit durable trap/decision/rule without a full workflow. → ${SKILL_DIR}/references/op-note.md
   Update     - Repair/resync docs after out-of-band drift. → ${SKILL_DIR}/references/op-update.md
   Status     - Check freshness of all docs. → ${SKILL_DIR}/references/op-status.md
   Rebuild    - Regenerate docs for a specific module. → ${SKILL_DIR}/references/op-rebuild.md
-  Validate   - Check format compliance and consistency. → ${SKILL_DIR}/references/op-validate.md
+  Validate   - Check format compliance, capacity bands, path references, and delta preservation. → ${SKILL_DIR}/references/op-validate.md
   Migrate    - Convert existing docs to .prizmkit/prizm-docs/ format. Steps inline in SKILL.md.
 
 ---

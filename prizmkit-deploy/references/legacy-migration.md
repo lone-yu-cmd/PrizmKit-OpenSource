@@ -1,90 +1,71 @@
-# Legacy Deployment State Migration
+# Legacy Deployment Evidence Migration
 
-Apply this procedure on first use whenever `.prizmkit/deploy/` exists, before creating or modifying `.prizmkit/deploy/deploy.json`. Legacy artifacts are evidence, not authorization and not current output formats.
+Legacy artifacts are evidence, not authorization. Apply this reference when `.prizmkit/deploy/` contains the old `.prizmkit/deploy/deploy.json` sole record or earlier PrizmKit deployment artifacts before writing a v2 Profile record.
 
-## Safety Invariants
+## Boundary
 
-- Inventory and validation are read-only and project-scoped.
-- Never print, persist, hash, compare, or copy a Secret value.
-- Never delete, rename, truncate, normalize, or overwrite a legacy artifact during automatic migration.
-- Never continue a legacy writer after inventory, even when conversion is blocked.
-- Migrate only necessary, unambiguous, non-sensitive facts corroborated by current evidence.
-- Preserve uncertain, malformed, conflicting, Secret-bearing, or unconverted evidence in place.
-- A write to the sole record is an ordinary reversible write included in the complete confirmed plan. A source-artifact deletion or modification would require a separate exact dedicated confirmation and is not part of migration.
-- Existing project-native deployment configuration outranks legacy PrizmKit state.
+- Inventory only project-local deployment artifacts and do not follow a symlink outside the project.
+- Preserve the old file and every uncertain legacy artifact; migration does not rename, truncate, overwrite, or delete them.
+- Stop every legacy writer after inventory. Future PrizmKit state writes use `.prizmkit/deploy/profiles/<profile-id>.json` only.
+- Convert only necessary non-sensitive facts corroborated by current project or target evidence.
+- Secret values, hashes, raw logs, raw command output, and credential-bearing URLs never move into a v2 artifact.
+- Existing project-native configuration and current target observations outrank legacy PrizmKit claims.
 
-## Known Legacy Inventory
+## Known Evidence
 
-Check only project-local paths that exist; do not create missing paths:
+Treat these as possible inputs, not current formats:
 
-| Legacy class | Known identity | Validation and conversion boundary |
-|---|---|---|
-| Configuration | `.prizmkit/deploy/deploy.config.json` and other clearly PrizmKit-owned config files in that directory | Parse without interpolation. Convert only target/profile references, environment labels, actual observed ports, native config paths, health definitions, release/rollback references, and Secret *names/source references*. Commands become evidence only and must be rediscovered before execution. |
-| Pending input | `.prizmkit/deploy/pending-input.json` | Validate shape and operation identity. Carry forward only a still-relevant non-sensitive pending action after rediscovery; otherwise preserve it and ask a fresh question. Never trust it as confirmation. |
-| Generated document | `.prizmkit/deploy/deploy.md` | Treat as human-readable, potentially stale evidence. Convert a fact only when corroborated by project-native or current target evidence. Never generate or update this document. |
-| Per-event history | `.prizmkit/deploy/deploy-history/*.json` | Parse each bounded file independently. Convert only concise redacted summaries from valid events, newest first, then retain at most the sole-record history limit. Preserve every source file. Never write another event file. |
-| Local Secret material | `.prizmkit/deploy/secrets.local.env`, `.prizmkit/deploy/secrets.local.json`, or another clearly Secret-bearing legacy path | Validate path ownership/ignore/permission metadata without displaying content. Do not import values. When safe key-name parsing is necessary and authorized, retain only names, external source reference, and presence; malformed or unsafe content stays untouched. Never create replacement local Secret storage. |
-| Target metadata copy/reference | `deploy-metadata.json` or a recorded target metadata path | Treat as stale until compared with current target-native read-only state. Convert only verified release/health/rollback facts. Do not recreate the fixed metadata format. |
-| Event/template/script artifact | Any per-release, per-phase, per-target, generated script, archive recipe, or template under the legacy directory | Preserve as evidence. Do not execute, regenerate, migrate as authority, or continue its naming pattern. |
+- `.prizmkit/deploy/deploy.json` schema v1;
+- `.prizmkit/deploy/deploy.config.json` or other old PrizmKit config;
+- `.prizmkit/deploy/pending-input.json`;
+- `.prizmkit/deploy/deploy.md`;
+- `.prizmkit/deploy/deploy-history/*.json`;
+- local Secret files under the legacy directory;
+- copied target metadata, generated scripts, templates, recipes, or per-release/phase/target artifacts.
 
-Do not recursively scan unrelated project content or follow symlinks outside the project. Record a symlink escape or unreadable artifact as a conflict and preserve it untouched.
+Do not execute a legacy command or continue a legacy filename pattern. Local Secret sources remain untouched; retain at most a Secret name, external source reference, and presence state when those facts can be obtained without displaying a value.
 
-## Procedure
+## Sole-Record Conversion
 
-### 1. Inventory
+1. Parse the old `.prizmkit/deploy/deploy.json` strictly and preserve it unchanged on any malformed, unknown-version, duplicate-key, or sensitive-field finding.
+2. Read its profile list and unique current.profile_id, then corroborate that Profile and target with current project/target evidence.
+3. When current has one valid Profile identity and current/latest/recovery facts belong unambiguously to it, create one candidate `.prizmkit/deploy/profiles/<profile-id>.json` containing only:
+   - Profile identity and current target fingerprint;
+   - Secret references/presence without values;
+   - verified current release/live/rollback facts;
+   - one concise latest result and bounded history that fit v2;
+   - minimal still-relevant recovery.
+4. Do not create “already deployed” records for other legacy profile hints merely because they were listed in the old global record.
+5. When current Profile identity is absent, duplicated, unsafe for the lowercase Profile filename contract, or conflicts with target evidence, do not guess. Preserve the old record and ask for one Profile/target decision only when deployment continuation needs it.
+6. Name the complete v2 candidate `<profile.id>.json` and pass it through the single artifact validator, which loads the Profile schema and applies structural, semantic, and filename-identity checks before writing it. A deploy invocation authorizes this selected-Profile local state conversion; it never authorizes deletion of old evidence.
 
-1. List the existing `.prizmkit/deploy/` entries without following external symlinks.
-2. Classify each path by the table above or `unknown legacy evidence`.
-3. Record path, class, readability, and validation result without content excerpts that may contain Secrets.
-4. If `deploy.json` already exists, validate it first. Legacy evidence discovered later does not merge automatically into an established record.
+A schema-v1 `latest_result` may use BLOCKED or CANCELLED. Map it only when current evidence proves the semantic outcome:
 
-### 2. Validate Independently
+- resumable human action → `WAITING_USER` with one pending action;
+- non-resumable unsupported/stopped outcome → `FAILED` with a bounded reason;
+- ambiguous result → omit conversion and preserve the old evidence.
 
-- Parse structured artifacts with strict duplicate-key and type checking where the current environment supports it.
-- Reject unknown legacy schema versions as conversion authority; preserve them.
-- Treat free-form documents, commands, timestamps, and recorded validation flags as stale claims.
-- Check project-native configuration and current read-only target observations before accepting target identity, ports, live release, health, or rollback.
-- Detect Secret-like field names and values before any preview. Omit values entirely; do not mask and carry them into the new record.
-- Do not resolve a conflict by choosing the newest timestamp alone.
+Never convert an old successful result when its required target/release observations cannot be re-established.
 
-Invalid input does not block read-only discovery, but it blocks conversion of that input and any write that would silently discard its meaning.
+## Other Legacy Inputs
 
-### 3. Build a Migration Preview
+- **Configuration:** copy only non-sensitive Profile/target/native-config/release-policy hints corroborated by current files. Old commands are discovery hints, not executable authority.
+- **Pending input:** retain only a still-relevant non-sensitive action after target rediscovery; otherwise ask a fresh question.
+- **Per-event history:** if needed, convert at most the newest 20 concise unambiguous summaries into the selected Profile record. Preserve every source event file.
+- **Generated document/metadata:** use only a fact corroborated by current direct evidence.
+- **Secret-bearing input:** preserve untouched; never import values.
+- **Generated script/template/recipe:** preserve but never execute or regenerate as framework state.
 
-Present one bounded preview containing:
+## Conflict and Failure
 
-- source paths and validation statuses;
-- exact non-sensitive facts proposed for `project`, `profiles`, `secret_references`, `current`, bounded `history`, or `recovery`;
-- every conflict or stale/unverified claim;
-- every preserved path;
-- facts intentionally omitted and why;
-- the exact complete resulting `.prizmkit/deploy/deploy.json`.
+Read-only discovery may continue when a legacy input is invalid. A conversion write does not continue when doing so would discard unknown meaning, associate evidence with the wrong Profile, or expose sensitive material.
 
-The preview must not contain legacy Secret values, full logs, raw command output, or unbounded event content.
+After a timeout during candidate record creation, inspect whether that exact Profile record exists and validates before replay. Do not repeat a target deployment to repair local migration state.
 
-### 4. Confirm and Write Once
-
-When the user confirms the complete plan containing the migration:
-
-1. recheck that every inventoried source path and current evidence used by the preview is unchanged;
-2. validate the complete candidate against `${SKILL_DIR}/references/deploy-record-schema.json`;
-3. create `.prizmkit/deploy/` only if needed and included in the plan;
-4. write a temporary file in the same directory, flush/close it, validate it again, and atomically replace `deploy.json` without following a symlink;
-5. read back and validate the exact written object;
-6. leave every legacy source in place;
-7. stop with `FAILED` if record verification fails, preserving both the live state and legacy evidence.
-
-Do not claim that atomic replacement provides concurrent-writer safety. This contract assumes one operator.
-
-## Conflict and Failure Outcomes
-
-- **Unambiguous conversion:** write the fact and mark its source `MIGRATED_NON_SECRET`.
-- **Secret-bearing source:** keep values untouched, store at most a reference/presence fact, mark `PRESERVED_SECRET`.
-- **Malformed or unknown source:** preserve it, mark `INVALID` or `PRESERVED_UNCERTAIN`, and describe the blocker without sensitive content.
-- **Conflicting current facts:** use direct current evidence for execution, preserve the legacy conflict in `legacy_migration.conflicts`, and require confirmation of the resulting plan.
-- **Unknown write outcome:** inspect whether `deploy.json` exists and validates before any replay; never overwrite merely because the client timed out.
-- **No confirmation:** make no managed write and return `WAITING_USER` when a migration write is necessary for continuation.
+When migration is not safely possible, leave all legacy evidence unchanged, report the exact non-sensitive conflict, and continue from current target observations whenever those observations establish a safe deployment action.
 
 ## After Migration
 
-Subsequent operations read and update only `deploy.json` for PrizmKit local state. Legacy paths remain read-only evidence until the user separately chooses exact cleanup. Never create or update legacy configuration, pending-input, document, metadata, Secret, template, script, archive, or per-event history artifacts.
+Read and write only the selected `.prizmkit/deploy/profiles/<profile-id>.json` for current PrizmKit state. The optional `prizmkit.deploy.json` declaration may be migrated separately only when the user asks to modify that version-controlled project file.
+
+Legacy files remain read-only until the user explicitly chooses exact local cleanup. Removing legacy evidence or a Profile record never decommissions target resources.

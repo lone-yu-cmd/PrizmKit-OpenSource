@@ -1,7 +1,20 @@
 # Plan: [TITLE]
 
 ## Change Approach
-[Description of the technical approach — how these changes integrate with the existing system]
+- Active Rule Source: [project-layer-rules (<paths>) | framework-coding-baseline (<detected language/stack conventions>) | not-applicable]
+
+[Description of the minimum-sufficient technical approach — how these changes integrate with the existing system]
+
+## Decision Traceability
+| Goal / Constraint / Existing Contract / Evidenced Risk | Design Response | Evidence Status and Rationale | Completion Evidence |
+|---|---|---|---|
+| [G-1 or constraint] | [Necessary design response] | [confirmed fact / inference / recommendation / assumption] | [Observable test or check] |
+
+## Alternatives and Decision Rationale
+<!-- Include only when materially different viable paths exist. Do not manufacture alternatives to fill this section. Delete when not applicable. -->
+- Selected approach: [Complete meaning and why it fits the confirmed intent]
+- Material alternatives: [Alternative + meaningful trade-off]
+- Reconsider when: [Constraint or evidence change that would alter the decision]
 
 ## Component Design
 
@@ -85,12 +98,16 @@
 - [ ] CI/CD pipeline update needed
 
 ## Pre-Implementation Gates
-- [ ] Spec coverage: all goals mapped to components
+- [ ] Intent fidelity: goals, success outcome, scope, and non-goals match the confirmed requirement
+- [ ] Evidence honesty: facts, inferences, recommendations, assumptions, and unknowns remain distinct
+- [ ] Spec coverage: all goals mapped to components and observable completion evidence
+- [ ] Design necessity: every component/task maps to a goal, confirmed constraint, existing contract, or evidenced risk
+- [ ] Minimum sufficiency: unsupported future work and unjustified abstractions are absent
 - [ ] Data model reviewed — existing schema conventions documented and followed (if applicable)
 - [ ] All `[NEEDS CLARIFICATION]` items resolved
 - [ ] Testing approach agreed
 - [ ] Behavior preservation strategy defined (if modifying existing behavior)
-- [ ] Root cause confirmed with reproduction test design (if fixing a defect)
+- [ ] Root cause is confirmed with evidence or explicitly retained as a bounded hypothesis/unknown with reproduction and investigation tasks (if fixing a defect)
 
 ## Tasks
 

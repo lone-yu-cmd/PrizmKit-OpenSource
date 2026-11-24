@@ -15,7 +15,6 @@ The identity is the validated artifact-directory basename. An existing state fil
 ```text
 .prizmkit/specs/<requirement-slug>/
 .prizmkit/bugfix/<bug-id>/
-.prizmkit/refactor/<refactor-id>/
 ```
 
 Never select another recent plan when resuming. Any external execution checkpoint remains separate from this state. Never merge, substitute, or infer one schema from the other.
@@ -53,7 +52,8 @@ Every consumer compares workflow state with the skill-owned artifacts and curren
   "repair_scope": null,
   "repair_round": 0,
   "next_stage": "retrospective",
-  "resume_from": "prizmkit-retrospective"
+  "resume_from": "prizmkit-retrospective",
+  "terminal_status": null
 }
 ```
 
@@ -72,6 +72,7 @@ Every consumer compares workflow state with the skill-owned artifacts and curren
 | `repair_round` | Optional outer cross-stage repair round, from 0 through 3. It is not a test-internal repair counter. |
 | `next_stage` | Next semantic stage, or null when stopped. |
 | `resume_from` | Exact atomic skill that can resume, or null when none is selected. |
+| `terminal_status` | Optional terminal lifecycle status: `null` while active, `WORKFLOW_COMPLETED` when all mandatory stages succeed, or `WORKFLOW_BLOCKED` when stopped on a blocker or repair limit. Never write terminal status values into `status`. |
 
 `status` and `stage_result` are deliberately separate. Lifecycle status values must never be replaced with domain result values.
 
@@ -104,7 +105,7 @@ retrospective outcome=RETRO_COMPLETE, result=DOCS_UPDATED   → status=completed
 retrospective outcome=RETRO_COMPLETE, result=NO_DOC_CHANGE  → status=completed, stage_result=RETRO_COMPLETE
 retrospective outcome=RETRO_BLOCKED                         → status=failed,    stage_result=RETRO_BLOCKED
 runtime commit preparation       → status=in_progress, stage_result=COMMIT_PENDING
-local commit confirmed           → status=completed,  stage_result=COMMITTED
+local commit verified            → status=completed,  stage_result=COMMITTED
 commit blocked                   → status=failed,     stage_result=COMMIT_BLOCKED
 ```
 
@@ -123,7 +124,7 @@ When consistent Test artifacts return `TEST_PASS` with `production_changed=true`
 5. sets `repair_scope=production`, `next_stage=code-review`, and `resume_from=prizmkit-code-review`;
 6. invokes delta Code Review and then a fresh Test.
 
-A fresh `TEST_PASS` with `production_changed=false` may complete Test and advance. Another production-changing pass repeats this route within the same outer budget. When `repair_round >= 3`, set `WORKFLOW_BLOCKED` without Retrospective or commit progression.
+A fresh `TEST_PASS` with `production_changed=false` may complete Test and advance. Another production-changing pass repeats this route within the same outer budget. When `repair_round >= 3`, set `terminal_status=WORKFLOW_BLOCKED` (keeping `status=failed`) without Retrospective or commit progression.
 
 ## Non-Pass Results and Routing Boundary
 
@@ -155,29 +156,18 @@ Any outer repair or continuation policy is independently owned by the caller and
 
 ## Commit Execution Ownership
 
-Interactive execution:
+Direct local commit execution:
 
 ```text
-coordinator assembles exact intended_paths from all final Git-visible requirement paths, including justified `.prizmkit/**` output
-  + separately labeled explicitly owned host support paths with one-to-one passing support_validation_evidence
-→ committer validates ordinary task ownership, global Secret safety, and the exact files/message
-→ waits for explicit current-user confirmation
-→ stages exact pathspecs, creates, and verifies the local commit
+coordinator validates final Review, Test, and Retrospective authority for the complete behavior-affecting Git-visible workspace
+→ committer inventories and inspects the complete current Git-visible workspace without caller-supplied paths
+→ committer applies global correctness, freshness, merge-state, and Secret checks
+→ committer reports every visible change and one truthful message without pausing for confirmation
+→ committer revalidates immediately before mutation
+→ stages the complete workspace, creates, and verifies the local commit
 ```
 
-The framework directory is not a blanket allowlist or denylist: a Git-visible `.prizmkit/**` path uses the same exact manifest, task justification, staged-set equality, Secret checks, and receipt verification as any other path, with no documentation-specific evidence. Ignored files remain absent and are never force-added. Exact Runtime request/checkpoint/state, installed Runtime/host payloads, sensitive, unknown, and unrelated paths remain excluded or blocking because of their semantic role. User confirmation alone is not host-support validation.
-
-Pipeline execution:
-
-```text
-external coordinator validates its required gates and supplies exact readiness evidence
-→ committer validates only that evidence and writes an exact runtime-commit-request.json
-→ external coordinator maps COMMIT_REQUEST_READY to its checkpoint's in_progress/COMMIT_PENDING state
-→ Python runtime validates the request, commits, verifies Git, and writes checkpoint completed/COMMITTED
-→ remote publication remains separate
-```
-
-The preparation request is data for Runtime validation, not prompt-level authorization. The committer must not stage, commit, or predeclare COMMITTED in preparation mode. Safe Git-visible `.prizmkit/**` task output may appear in Runtime `intended_paths`; ignored paths remain absent, while exact Runtime bookkeeping/support and Secrets remain excluded. Runtime verifies the commit before writing its post-commit receipt/checkpoint and never retroactively inserts those writes into the committed snapshot.
+Git visibility and validated final content determine commit scope; path provenance does not. Correct changes may predate the active requirement or live under `.prizmkit/**`, generated, instruction, lock, or host-support namespaces. Ignored files remain absent, stay local, never block, and are never force-added. If behavior-affecting content appears after final Review/Test, the evidence is stale and the workflow re-enters those gates. Sensitive, conflicted, incorrect, incoherent, unreadable, or unverifiable content blocks on its actual state rather than an unknown-path category. The exact active workflow-state path derived from the artifact basename remains outside the direct-commit snapshot only because the coordinator finalizes it after Committer returns; it is not a general framework exclusion.
 
 ## Recovery
 

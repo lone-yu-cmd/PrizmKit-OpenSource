@@ -37,5 +37,5 @@ When mobile signals are detected but ambiguous (e.g., a monorepo with web + mobi
 ## Output
 
 After detection (signals + your own judgment), assemble `detected_layers` array (e.g., `["frontend", "backend", "database"]`).
-Store the observed values in memory for Phase 6 config.json writing. Rule-profile adoption is recorded separately and never changes this detection result.
+Store the observed values in memory for Phase 6 config.json writing. Active layer rules are discovered directly from `.prizmkit/rules/<layer>-rules.md` files.
 If no layers are detected (library/CLI project), the array is empty.

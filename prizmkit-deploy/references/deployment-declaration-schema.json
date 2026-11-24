@@ -1,25 +1,30 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://prizmkit.dev/schemas/deployment-declaration.schema.json",
-  "title": "Optional PrizmKit Deployment Declaration",
-  "description": "Complete non-sensitive schema for optional prizmkit.deploy.json. The file is advisory evidence, not execution authorization. Secret values are prohibited.",
+  "title": "PrizmKit Deployment Profile Declaration Index",
+  "description": "Optional non-sensitive schema v2 for prizmkit.deploy.json. It declares Profile hints and policy but is not target-state or execution authorization.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
-    "project_root",
+    "default_profile",
     "native_config_files",
-    "profile_hints",
-    "secret_references",
-    "commands",
-    "capability_hints"
+    "profiles",
+    "secret_references"
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
-    "project_root": {
-      "const": "."
+    "default_profile": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/profileId"
+        }
+      ]
     },
     "native_config_files": {
       "type": "array",
@@ -29,11 +34,11 @@
         "$ref": "#/$defs/projectRelativePath"
       }
     },
-    "profile_hints": {
+    "profiles": {
       "type": "array",
-      "maxItems": 20,
+      "maxItems": 50,
       "items": {
-        "$ref": "#/$defs/profileHint"
+        "$ref": "#/$defs/profileDeclaration"
       }
     },
     "secret_references": {
@@ -42,46 +47,12 @@
       "items": {
         "$ref": "#/$defs/secretReference"
       }
-    },
-    "commands": {
-      "type": "array",
-      "maxItems": 100,
-      "items": {
-        "$ref": "#/$defs/command"
-      }
-    },
-    "capability_hints": {
-      "type": "array",
-      "maxItems": 100,
-      "items": {
-        "$ref": "#/$defs/capabilityHint"
-      }
     }
   },
   "$defs": {
-    "capabilityName": {
-      "enum": [
-        "discover",
-        "connect",
-        "authenticate",
-        "build",
-        "package",
-        "transfer",
-        "configure",
-        "migrate",
-        "release",
-        "start",
-        "stop",
-        "restart",
-        "rollback",
-        "status",
-        "health",
-        "logs",
-        "history",
-        "validate",
-        "diagnose",
-        "takeover"
-      ]
+    "profileId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
     "projectRelativePath": {
       "type": "string",
@@ -89,31 +60,67 @@
       "maxLength": 512,
       "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*\/$)(?!\\.{1,2}(?:/|$))(?!.*(?:/)\\.{1,2}(?:/|$))[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]+$"
     },
-    "projectRelativeDirectory": {
-      "oneOf": [
-        {
-          "const": "."
+    "releasePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "artifact_ref"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "project_native",
+            "committed_head",
+            "promoted_artifact"
+          ]
         },
+        "artifact_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "allOf": [
         {
-          "$ref": "#/$defs/projectRelativePath"
+          "if": {
+            "properties": {
+              "source": {
+                "const": "promoted_artifact"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "artifact_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       ]
     },
-    "profileHint": {
+    "profileDeclaration": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "id",
         "environment",
         "target_ref",
-        "endpoint_ref",
-        "actual_ports",
-        "health_boundary"
+        "native_config_files",
+        "release_policy",
+        "rollback_retention"
       ],
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          "$ref": "#/$defs/profileId"
         },
         "environment": {
           "type": "string",
@@ -125,76 +132,28 @@
           "minLength": 1,
           "maxLength": 256
         },
-        "endpoint_ref": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 512
-        },
-        "actual_ports": {
+        "native_config_files": {
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 50,
           "uniqueItems": true,
           "items": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
+            "$ref": "#/$defs/projectRelativePath"
           }
         },
-        "health_boundary": {
-          "type": "array",
-          "maxItems": 32,
-          "items": {
-            "$ref": "#/$defs/healthCheck"
-          }
-        }
-      }
-    },
-    "healthCheck": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "kind",
-        "target_ref",
-        "expected",
-        "required"
-      ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+        "release_policy": {
+          "$ref": "#/$defs/releasePolicy"
         },
-        "kind": {
-          "enum": [
-            "command",
-            "service_state",
-            "network",
-            "application",
-            "target_native"
-          ]
-        },
-        "target_ref": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512
-        },
-        "expected": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "required": {
-          "type": "boolean"
+        "rollback_retention": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
         }
       }
     },
     "secretReference": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Name and external source reference only; never include a Secret value, hash, token, password, key, cookie, header, or connection string.",
+      "description": "A name and external source reference only; never a Secret value, hash, token, password, key, cookie, header, or connection string.",
       "required": [
         "name",
         "source_ref",
@@ -212,78 +171,6 @@
         },
         "required": {
           "type": "boolean"
-        }
-      }
-    },
-    "command": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "capability",
-        "executable",
-        "args",
-        "working_directory",
-        "source"
-      ],
-      "properties": {
-        "capability": {
-          "$ref": "#/$defs/capabilityName"
-        },
-        "executable": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "args": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "string",
-            "maxLength": 1024
-          }
-        },
-        "working_directory": {
-          "$ref": "#/$defs/projectRelativeDirectory"
-        },
-        "source": {
-          "enum": [
-            "project_native",
-            "user_confirmed"
-          ]
-        }
-      }
-    },
-    "capabilityHint": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "capability",
-        "evidence_files",
-        "manual_checkpoint",
-        "notes"
-      ],
-      "properties": {
-        "capability": {
-          "$ref": "#/$defs/capabilityName"
-        },
-        "evidence_files": {
-          "type": "array",
-          "maxItems": 20,
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/projectRelativePath"
-          }
-        },
-        "manual_checkpoint": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 512
-        },
-        "notes": {
-          "type": "string",
-          "maxLength": 512
         }
       }
     }

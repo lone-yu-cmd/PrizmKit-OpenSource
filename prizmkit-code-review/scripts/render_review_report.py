@@ -29,6 +29,8 @@ RECHECK_STATES = {"yes", "no", "not applicable"}
 ROUND_CONTINUATION_MODES = {"native", "replacement"}
 DOWNGRADE_CONTINUATION_MODES = {"native", "replacement", "mixed", "not-applicable"}
 FINAL_HEADING = "## Final Result"
+STATUS_IN_PROGRESS = "## Status: IN_PROGRESS"
+STATUS_COMPLETED = "## Status: COMPLETED"
 
 
 class ReportStateError(ValueError):
@@ -85,10 +87,10 @@ def _report_text(path: Path) -> str:
 
 def _ensure_appendable(path: Path) -> None:
     text = _report_text(path)
-    if "## Status: IN_PROGRESS" not in text:
-        raise ReportStateError("report is not an initialized in-progress execution")
     if FINAL_HEADING in text:
         raise ReportStateError("cannot append after Final Result")
+    if STATUS_IN_PROGRESS not in text:
+        raise ReportStateError("report is not an initialized in-progress execution")
 
 
 def _ensure_unique_independent_response(path: Path, response: int) -> None:
@@ -105,7 +107,7 @@ def _append_section(path: Path, section: str) -> None:
 def initialize_report(path: Path) -> None:
     """Start a new execution and remove stale prior execution content."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("# Review Report\n\n## Status: IN_PROGRESS\n\n", encoding="utf-8")
+    path.write_text(f"# Review Report\n\n{STATUS_IN_PROGRESS}\n\n", encoding="utf-8")
 
 
 def _render_event(data: dict[str, Any]) -> str:
@@ -115,17 +117,18 @@ def _render_event(data: dict[str, Any]) -> str:
 
     if event == "scope-classification":
         in_scope = _require_text_list(data, "in_scope_paths")
-        excluded = _require_text_list(data, "excluded_paths")
-        return "\n".join(
-            [
-                "## Review Scope",
-                "",
-                "- In-Scope Paths:",
-                *_render_path_list(in_scope),
-                "- Default-Excluded Changed Paths:",
-                *_render_path_list(excluded),
-            ]
-        )
+        lines = [
+            "## Review Scope",
+            "",
+            "- Git-Visible Paths:",
+            *_render_path_list(in_scope),
+        ]
+        if "active_rule_source" in data:
+            active_rule_source = _require_text(data, "active_rule_source")
+            if "\n" in active_rule_source or "\r" in active_rule_source:
+                raise ReportStateError("active_rule_source must be a single-line string")
+            lines.append(f"- Active Rule Source: {active_rule_source}")
+        return "\n".join(lines)
 
     if event == "main-review-round":
         round_number = _require_count(data, "round", maximum=10)
@@ -139,18 +142,32 @@ def _render_event(data: dict[str, Any]) -> str:
             raise ReportStateError(
                 "accepted + rejected + unresolved must equal findings"
             )
-        return "\n".join(
-            [
-                f"## Main Review Round {round_number}",
-                "",
-                "- Status: COMPLETED",
-                f"- Findings: {findings}",
-                f"- Accepted: {accepted}",
-                f"- Rejected: {rejected}",
-                f"- Unresolved: {unresolved}",
-                f"- Next: {_require_text(data, 'next')}",
-            ]
-        )
+        lines = [
+            f"## Main Review Round {round_number}",
+            "",
+            "- Status: COMPLETED",
+            f"- Findings: {findings}",
+            f"- Accepted: {accepted}",
+            f"- Rejected: {rejected}",
+            f"- Unresolved: {unresolved}",
+            f"- Next: {_require_text(data, 'next')}",
+        ]
+        raw_items = data.get("items")
+        if raw_items is not None:
+            if not isinstance(raw_items, list):
+                raise ReportStateError("items must be an array of finding objects")
+            for item in raw_items:
+                obj = _require_object(item)
+                target = _require_text(obj, "target")
+                decision = _require_text(obj, "decision")
+                if decision not in ADJUDICATION_DECISIONS:
+                    raise ReportStateError(f"item decision has invalid value: {decision!r}")
+                problem = _require_text(obj, "problem")
+                evidence = _require_text(obj, "evidence")
+                lines.append(
+                    f"- Finding: [{decision}] {target} — {problem} (Evidence: {evidence})"
+                )
+        return "\n".join(lines)
 
     if event == "repair-verification":
         return "\n".join(
@@ -272,15 +289,31 @@ def _render_event(data: dict[str, Any]) -> str:
 
 
 def append_event(path: Path, data: Any) -> None:
-    """Append one validated progress event to an active execution."""
+    """Append one validated progress event or an atomic array of events."""
     _ensure_appendable(path)
-    valid = _require_object(data)
-    if valid.get("event") == "independent-review-round":
-        response = _require_count(valid, "response", maximum=5)
-        if response < 1:
-            raise ReportStateError("response must be at least 1")
-        _ensure_unique_independent_response(path, response)
-    _append_section(path, _render_event(valid))
+    if isinstance(data, list):
+        if not data:
+            raise ReportStateError("event array must not be empty")
+        items = [_require_object(item) for item in data]
+    else:
+        items = [_require_object(data)]
+
+    seen_responses: set[int] = set()
+    sections: list[str] = []
+    for item in items:
+        if item.get("event") == "independent-review-round":
+            response = _require_count(item, "response", maximum=5)
+            if response < 1:
+                raise ReportStateError("response must be at least 1")
+            _ensure_unique_independent_response(path, response)
+            if response in seen_responses:
+                raise ReportStateError(
+                    f"independent response {response} was already recorded"
+                )
+            seen_responses.add(response)
+        sections.append(_render_event(item))
+
+    _append_section(path, "\n\n".join(sections))
 
 
 def append_final_result(path: Path, data: Any) -> None:
@@ -305,6 +338,14 @@ def append_final_result(path: Path, data: Any) -> None:
         raise ReportStateError(
             "NEEDS_FIXES requires an unfixed accepted or unresolved finding"
         )
+    report_text = _report_text(path)
+    if verdict == "PASS" and "## Final Verification" in report_text:
+        last_verification = report_text.rsplit("## Final Verification", 1)[1]
+        last_verification_block = last_verification.split("\n## ", 1)[0]
+        if "- Status: FAILED" in last_verification_block:
+            raise ReportStateError(
+                "PASS cannot be declared when Final Verification status is FAILED"
+            )
 
     section = "\n".join(
         [
@@ -319,7 +360,13 @@ def append_final_result(path: Path, data: Any) -> None:
             f"- Summary: {_require_text(valid, 'summary')}",
         ]
     )
-    _append_section(path, section)
+    updated = report_text.replace(
+        STATUS_IN_PROGRESS, f"{STATUS_COMPLETED} ({verdict})", 1
+    )
+    if updated and not updated.endswith("\n"):
+        updated += "\n"
+    updated += section.rstrip() + "\n\n"
+    path.write_text(updated, encoding="utf-8")
 
 
 def _read_json_input() -> Any:
@@ -329,8 +376,25 @@ def _read_json_input() -> Any:
         raise ReportStateError(f"invalid JSON input: {error}") from error
 
 
+class _ReportArgumentParser(argparse.ArgumentParser):
+    """Argument parser emitting positional-path guidance on CLI misuse."""
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        sys.stderr.write(
+            "Usage: render_review_report.py {init|append|finalize} <report_path> "
+            "(positional path only; never --report or --input; pipe JSON event or "
+            "non-empty event array to stdin for append/finalize)\n"
+            "Valid append events: scope-classification, main-review-round, "
+            "repair-verification, independent-review-round, "
+            "independent-adjudication, independent-review-downgrade, "
+            "final-verification\n"
+        )
+        self.exit(2, f"{self.prog}: error: {message}\n")
+
+
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _ReportArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in ("init", "append", "finalize"):
         subparser = subparsers.add_parser(command)

@@ -1,6 +1,6 @@
 ---
 name: "prizmkit-prizm-docs"
-description: "Project documentation specification and management for AI-optimized progressive context loading. Defines the .prizmkit/prizm-docs/ L0/L1/L2 hierarchy, format rules, size limits, and loading protocol. Use this skill to bootstrap docs for new projects (init), check freshness (status), rebuild modules, validate format, migrate existing docs, or repair/resync docs after out-of-band drift such as manual edits, merges, or branch switches. For normal development updates after code changes, use /prizmkit-retrospective instead. Trigger on: 'initialize docs', 'check doc status', 'rebuild docs', 'validate docs', 'migrate docs', 'docs drifted', 'repair prizm docs'. (project)"
+description: "Manage and repair the .prizmkit/prizm-docs/ L0/L1/L2 progressive-context documentation system across init, hydrate, note, status, validate, rebuild, migrate, and out-of-band drift repair. Use whenever bootstrapping project docs, expanding unhydrated core L2 modules, recording a durable trap or decision note, checking doc freshness or format compliance, converting existing docs, or fixing docs stale after manual edits, merges, or branch switches—including 「检查/校验/重建/迁移 Prizm 文档」「记录一条踩坑笔记」. Do not use for normal development-loop doc synchronization after a feature or bugfix change (use prizmkit-retrospective)."
 ---
 
 # Prizm Docs - AI Documentation Framework
@@ -14,6 +14,8 @@ This skill handles documentation system operations. Determine the user's intent 
 | User Intent | Operation | Trigger Phrases |
 |---|---|---|
 | Bootstrap new project docs | Init | "initialize docs", "set up prizm docs", "bootstrap documentation" |
+| Expand remaining unexpanded core L2s | Hydrate | "hydrate docs", "expand remaining core L2", "fill missing module L2s" |
+| Record one durable trap/decision | Note | "note trap for X", "add memory note for X", "record decision in X" |
 | Repair docs after out-of-band drift | Update | "docs drifted", "repair prizm docs", "resync after merge", "docs stale after branch switch" |
 | Check doc freshness | Status | "check docs", "are docs up to date", "doc status" |
 | Regenerate module docs | Rebuild | "rebuild docs for X", "regenerate module docs" |
@@ -57,56 +59,64 @@ Reject source-derivable structure or signatures, task/change history, test inven
 
 Critical-knowledge rule: a still-valid public or wire contract, cross-module constraint, non-obvious dependency, critical trap, durable decision, side effect, or safety/integrity rule must survive cleanup and capacity remediation. Never delete it merely to satisfy a byte check.
 
+Language rule: prefer concise English in `.prizm` files (preserving exact code identifiers) to maximize token density and avoid UTF-8 byte inflation.
+
 ### Cleanup Gate
 
-Before Update or Rebuild writes an existing target:
+Before Note, Update, or Rebuild writes an existing target:
 
-1. Read the complete target and complete resolving parent/child pointer documents first.
-2. Build a protected set of still-valid critical knowledge under the Value Gate.
+1. Read the complete target and complete resolving parent/child pointer documents first. When `.prizmkit/scripts/prizm-recall.py` is installed, prefer invoking it to resolve exact primary and 1-hop related docs without Git.
+2. Build a protected set of still-valid critical knowledge under the Value Gate, and capture a pre-write snapshot (`.prizmkit/scripts/validate-prizm-docs.py --snapshot` when installed) for deterministic delta protection and rollback.
 3. Match facts by semantic meaning, not wording; update an equivalent entry in place and merge synonymous entries.
-4. Remove stale, duplicate, parent-copied, source-derivable, and otherwise low-value material.
+4. Remove stale, duplicate, parent-copied, source-derivable, and otherwise low-value material. Cross-module pitfalls appearing in `>= 2` same-layer L2s may be promoted to `.prizmkit/rules/<layer>-rules.md` rather than duplicated verbatim.
 5. Add only genuinely new durable knowledge that has no equivalent entry.
 6. Keep L0 and L1 as concise structural summaries and pointers; do not copy L2 interfaces, data flow, traps, decisions, or full rules into a parent.
 
-Append-only synchronization is prohibited. If protected knowledge cannot fit after safe cleanup, movement to the owning child, or an unambiguous semantic split, report the blocker instead of deleting knowledge.
+Append-only synchronization is prohibited. After writes, run `.prizmkit/scripts/validate-prizm-docs.py --verify-delta` (or `--all`) when installed so unjustified deletions of protected knowledge are surfaced immediately, and restore exact prior bytes (`--restore`) if any check fails.
 
 ### Framework Directory and Git Neutrality
 
-`.prizmkit/**` is the PrizmKit framework directory. This Skill may read and write only its managed documentation and recovery artifacts, but it never owns project Git policy: do not add, remove, force-add, stage, commit, or interpret `.gitignore` entries for `.prizmkit/**`, and do not require Git history or treat ignored, untracked, or tracked state as a documentation error. Generation, reconciliation, validation, capacity behavior, and failure restoration are identical in all three tracking states apart from ordinary Git visibility.
+`.prizmkit/**` is the PrizmKit framework directory. This Skill may read and write only its managed documentation and recovery artifacts, but it never owns project Git policy: do not add, remove, force-add, stage, commit, or interpret `.gitignore` entries for `.prizmkit/**`, and do not require Git history or treat ignored, untracked, or tracked state as a documentation error. Generation, reconciliation, snapshot/delta checks, validation, capacity behavior, and failure restoration are identical in all three tracking states apart from ordinary Git visibility.
 
 Exact path classification is mandatory: only `.prizmkit/prizm-docs/root.prizm` is L0; a direct `.prizm` child of `.prizmkit/prizm-docs/` other than root is L1; every nested `.prizm` document is L2. Before source modification, read the complete relevant L2 plus complete parent/child documents needed to resolve its pointers. If relevant L2 is absent, inspect bounded relevant source and create no placeholder as part of context loading.
 
 ### Capacity and Sharding Invariants
 
-Use the canonical capacity classifier: exact raw UTF-8 bytes; L0 `root.prizm` limit 4096B; direct-child L1 limit 4096B; nested L2 limit 5120B. Bands are normal below 80%, warning from 80% to below 90%, strong warning from 90% through 100%, and error above 100%.
+Use the canonical capacity classifier: exact raw UTF-8 bytes with soft capacity targets (L0 `root.prizm` soft target 4096B; direct-child L1 soft target 4096B; nested L2 soft target 6144B) and a pathological hard safety fuse of 16384B per document. Bands are normal below 90% of soft target, warning from 90% through 100% of soft target, split-recommended above soft target through 16384B, and error above 16384B.
 
-- Natural content below 80% stays unchanged; do not pad it.
-- Warning-range content remains valid and is reported without failure.
-- A generated or rewritten target at 90% or above requires cleanup, movement, or a safe split. After automatic remediation, measure every affected parent and child: each must be within its hard limit and the operation targets 3277–3686B for L0/L1 or 4096–4607B for L2 (80% to below 90%), not one byte below the hard limit. A naturally concise result below 80% stays unpadded.
-- Any target still above its hard limit blocks completion. A warning must never downgrade another format or hard-limit error.
-- When L0 navigation cannot fit, use `MODULE_GROUPS`; never raise limits for project size.
-- When one L2 cannot safely retain a flat module's multiple stable behavior concerns, use the semantic L2 policy in the format specification. Preserve mirrored L2 paths for real source submodules.
-- Do not add a memory state machine, scoring system, project-size override, task-named or numbered shard, or a fourth documentation level.
-
-### When to Use
-- First-time project documentation setup
-- Checking whether docs are fresh or valid
-- Rebuilding stale module docs after major structural changes
-- Migrating existing docs to Prizm format
-- Repairing docs that drifted because of manual edits, merges, branch switches, or changes made outside the normal dev loop
-
-### When NOT to Use
-- Incremental doc updates after normal code changes → use `/prizmkit-retrospective`
-- User wants to edit code → use `/prizmkit-plan` and `/prizmkit-implement`
-- Project has no `.prizmkit/prizm-docs/` and the user does not want to initialize docs
+- Natural content within its soft target stays unchanged; do not pad it.
+- Warning and split-recommended bands remain valid and exit zero without blocking valid protected knowledge.
+- When a generated or rewritten target exceeds its soft target (`>4096B` L0/L1 or `>6144B` L2), perform safe cleanup, move child detail, group via `MODULE_GROUPS`/`SUBDIR_GROUPS`, or split horizontally into deterministic L2 shards to restore headroom without deleting protected knowledge; never trim solely to one byte below a limit.
+- Only exceeding the 16384B hard safety fuse or a format/ownership/pointer error fails validation; a warning must never downgrade another format or hard-limit error.
+- When L0 navigation grows large, use `MODULE_GROUPS`; when L1 `SUBDIRS` grows large, use `SUBDIR_GROUPS`.
+- When one L2 cannot safely retain protected durable knowledge within its soft target after cleanup, split horizontally into deterministic semantic L2 documents—supported for **both** flat modules (`.prizmkit/prizm-docs/<module>/<concern-slug>.prizm`) **and** any real source submodule (`.prizmkit/prizm-docs/<module>/.../<submodule>--<concern-slug>.prizm`) with resolving `DETAILS` pointers and non-overlapping `FILES`. Single unsharded mirrored L2s preserve mirrored paths and may use concise role summaries in `FILES`.
+- Do not add a memory state machine, scoring system, task-named or numbered shard, or a fourth documentation level (never create L3).
 
 ## Operation: Init
 
-Bootstrap `.prizmkit/prizm-docs/` for the current project.
+Bootstrap `.prizmkit/prizm-docs/` for the current project:
+- **Greenfield / nearly empty projects**: create only a minimal `root.prizm` (L0) skeleton with zero L1 and zero L2 files.
+- **Brownfield projects**: run default core-module deep construction producing L0 `root.prizm`, direct-child L1 structural indexes, and source-evidenced, Value-Gate-qualified core L2 documents within a bounded single-Init batch (top 5–8 ranked core modules on larger repositories), while keeping excluded/edge/unexpanded modules structural-only in L1 without `->` pointers and strictly forbidding placeholder L2s.
 
 Precondition: no `.prizmkit/prizm-docs/` directory exists, or user confirms overwrite.
 
 Read `${SKILL_DIR}/references/op-init.md` for detailed steps. Apply the Value Gate before retaining every generated fact.
+
+## Operation: Hydrate
+
+Expand the next bounded batch of qualifying unexpanded core submodules into complete, source-evidenced L2 documents without storing pending queues inside `.prizm` files.
+
+Precondition: `.prizmkit/prizm-docs/root.prizm` exists alongside L1 indexes.
+
+Read `${SKILL_DIR}/references/op-hydrate.md` for detailed steps.
+
+## Operation: Note
+
+Record one newly discovered durable trap, interface constraint, decision, or rejected alternative in place into the owning module detail using Value Gate, Cleanup Gate, and snapshot delta protection.
+
+Precondition: `.prizmkit/prizm-docs/root.prizm` exists.
+
+Read `${SKILL_DIR}/references/op-note.md` for detailed steps.
 
 ## Operation: Update
 
@@ -160,10 +170,10 @@ Steps:
 1. Discover existing docs: `docs/`, `docs/AI_CONTEXT/`, `README.md`, `ARCHITECTURE.md`, and structured documentation files.
 2. Treat every extracted statement as a candidate, verify it against current source, and apply the Value Gate. Do not migrate source-derivable structure, task/history material, test inventories, temporary conclusions, stale statements, duplicate meanings, long procedures, or low-value file lists.
 3. Map project-wide summaries and pointers to L0, module structure and pointers to L1, and retained behavioral knowledge to L2. When a child L2 owns complete knowledge, keep only a concise parent summary and resolving pointer.
-4. Preserve source-mirrored L2 paths for real submodules. For a flat module that needs multiple stable behavior concerns to retain required knowledge within 5120B, apply the deterministic semantic-detail identity, ownership, `DETAILS` pointer, and ambiguity-blocking contract in the format specification.
-5. Convert retained content to KEY: value format and strip markdown tables, diagrams, decorative formatting, and procedural prose. Merge semantically equivalent source statements before writing.
-6. Generate `.prizmkit/prizm-docs/` using the Init structure seeded only with retained content; use `MODULE_GROUPS` when the L0 map cannot fit within 4096B.
-7. Run the canonical capacity classifier. Warning-only results remain successful; remediate strong-warning/error generated targets toward 3277–3686B for L0/L1 or 4096–4607B for L2 without deleting protected knowledge. An unresolved hard-limit, ambiguous or unstable concern identity, ownership problem, or slug collision is blocking; never resolve it with a task-named or numbered shard.
+4. Preserve source-mirrored L2 paths for real submodules when single-file capacity suffices. When a flat module OR a real source submodule needs multiple stable behavior concerns to retain required knowledge cleanly around its 6144B soft target, apply deterministic horizontal semantic-detail identity, explicit non-overlapping `FILES`, `DETAILS` pointers, and the ambiguity-blocking contract in the format specification.
+5. Convert retained content to concise English KEY: value format and strip markdown tables, diagrams, decorative formatting, and procedural prose. Merge semantically equivalent source statements before writing.
+6. Generate `.prizmkit/prizm-docs/` using the Init structure seeded only with retained content; use `MODULE_GROUPS` for L0 or `SUBDIR_GROUPS` for L1 when navigation exceeds soft targets.
+7. Run the canonical capacity classifier. Warning and split-recommended outputs remain valid; remediate generated targets exceeding soft targets (4096B L0/L1; 6144B L2) via safe cleanup, grouping, or horizontal semantic split without deleting protected knowledge. Any unresolved >16384B hard-fuse error, ambiguous or unstable concern identity, ownership overlap, or slug collision is blocking; never resolve it with a task-named or numbered shard.
 8. Validate format, required semantic L2 fields, source-file ownership, pointer resolution, hierarchy, capacity, and critical-knowledge preservation.
 9. Write complete validated candidates bottom-up, compare candidate/current bytes to avoid byte-identical rewrites, re-read actual bytes, and restore every prior target byte-for-byte or remove an invalid new target if any post-write check fails.
 10. Report files processed, generated `.prizm` files, omitted low-value categories, capacity results, and manual decisions required.
@@ -182,13 +192,12 @@ If that path exists, use the lowest available suffix `.001`, `.002`, and so on, 
 
 - `root.prizm` corrupted or invalid: create the byte-for-byte recovery backup above, then rebuild affected docs from source.
 - Broken pointers: inspect the bounded owning source and parent context. Create a complete Value-Gate-qualified detail only through the selected documentation operation; otherwise remove a stale pointer or report the ambiguity. Never emit a placeholder merely to make a pointer resolve.
-- Capacity warning or strong warning: report the exact classifier fields and clean/organize only when required by the governing capacity policy; automatic remediation targets 80% to below 90%.
-- Size limit exceeded: fail validation until Value/Cleanup filtering, deduplication, movement to the owning child, or an unambiguous semantic split brings the target within its hard limit; never delete protected knowledge or raise the limit.
-- Freshness checks use current source/document filesystem evidence and never require Git history or branch/tracking state.
+- Capacity warning or split-recommended: report the exact classifier fields and clean/group/split horizontally when needed without deleting protected knowledge; unresolved errors above the 16384B hard safety fuse or broken ownership/pointers fail validation.
+- Freshness and path checks use current source/document filesystem evidence and never require Git history or branch/tracking state.
 
 ## Key Protocols
 
-For detailed protocol specifications, read `assets/prizm-docs-format.md`:
+For detailed protocol specifications, read `${SKILL_DIR}/assets/prizm-docs-format.md`:
 
 - Value and Cleanup Gates: Sections 1 and 7
 - Semantic L2 identity and ownership: Sections 3.2, 3.3, and 5
@@ -199,13 +208,15 @@ For detailed protocol specifications, read `assets/prizm-docs-format.md`:
 
 ## Examples
 
-**Init output:**
+**Init output (brownfield):**
 
 ```text
 Generated .prizmkit/prizm-docs/:
   root.prizm (L0) — top-level module map
-  src.prizm (L1) — direct-child source-module structure and dependencies
-  (no nested L2 placeholders during Init)
+  src.prizm (L1) — direct-child source-module structure and resolving SUBDIRS pointers
+  src/routes.prizm (L2) — source-evidenced routing contracts and entry behavior
+  src/models.prizm (L2) — source-evidenced persistence boundaries and invariants
+  (edge/utility/test directories kept structural-only in L1 without ->; zero placeholder L2s; greenfield emits root.prizm only)
 ```
 
 L1 docs are structural indexes. Interface signatures, data flow, TRAPS, and DECISIONS belong in L2 docs.

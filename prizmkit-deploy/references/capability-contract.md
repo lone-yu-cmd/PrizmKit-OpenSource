@@ -1,137 +1,101 @@
 # Deployment Capability Contract
 
-Use this contract to convert current project and target evidence into semantic deployment capabilities. Capability names are protocol identifiers; product, language, framework, controller, tool, provider, and operating-system names are not.
+Use this reference when current evidence must be converted into one deploy or operations action. Capability names express semantic outcomes; product, provider, tool, language, framework, controller, and operating-system names remain evidence only.
 
 ## Capability Vocabulary
 
-| Capability | Semantic outcome |
-|---|---|
-| `discover` | Establish project, target, release, configuration, dependency, and health evidence. |
-| `connect` | Reach the intended target through an identified, authorized transport or control boundary. |
-| `authenticate` | Establish and revalidate the operator identity and authorization needed by later actions. |
-| `build` | Transform source into a verified build output using project-native instructions. |
-| `package` | Produce or select a transferable/releasable artifact with identity and integrity evidence. |
-| `transfer` | Move an artifact or source input across the required boundary without assuming compatibility of dependency directories. |
-| `configure` | Apply project-scoped runtime, routing, environment, or target configuration. |
-| `migrate` | Apply an analyzed data/schema/state transition. |
-| `release` | Create, select, promote, or activate an identifiable release. |
-| `start` | Start the project-owned runtime unit. |
-| `stop` | Stop the project-owned runtime unit. |
-| `restart` | Restart the project-owned runtime unit and verify recovery. |
-| `rollback` | Restore a verified prior release/configuration/data state. |
-| `status` | Observe current release and runtime state. |
-| `health` | Evaluate the configured health boundary. |
-| `logs` | Read bounded project-owned operational output. |
-| `history` | Read concise local and target-native operation/release evidence. |
-| `validate` | Check configuration, prerequisites, authorization, and plan consistency without deployment writes. |
-| `diagnose` | Gather bounded project-scoped evidence for a deployment or runtime problem. |
-| `takeover` | Discover ownership, coexistence, backup, and rollback boundaries before adopting an existing deployment. |
+```text
+discover, connect, authenticate, build, package, transfer, configure, migrate,
+release, start, stop, restart, rollback, status, health, logs, history, validate,
+diagnose, takeover
+```
 
-Select only capabilities applicable to the requested operation, but never omit a prerequisite merely because automation is unavailable.
+Select only the capabilities required to close the current → desired difference. An unavailable prerequisite stays visible, but an unrelated capability does not need an empty descriptor.
 
-## Availability
+## Evidence Precedence
 
-Exactly one value applies to each selected capability:
+Use current evidence in this order:
 
-| Availability | Required basis | Permitted behavior |
-|---|---|---|
-| `verified` | A maintained recipe plus a complete current evidence fingerprint matching all recipe constraints. | Compile the recipe's actions, still applying current policy, confirmation, and verification. |
-| `dynamic` | Current project evidence, actual installed-tool capability, and applicable official documentation agree on a safe action. | Derive explicit actions and pass them through the same policy gate as a verified recipe. |
-| `manual` | Automation ends at a user-controlled, credential, approval, UI, physical, or unavailable execution boundary. | State the exact user action, expected postcondition, and revalidation; return `WAITING_USER` when reached. |
-| `unsupported` | Required evidence, access, compatible capability, or a safe execution method is absent. | Report the gap and safe alternatives; do not fabricate commands, mark completion, or promise support. |
+1. directly observed project-native configuration and target/control-plane state;
+2. actual installed-tool capability, version, help, and authentication identity;
+3. official documentation applicable to the observed version and target;
+4. a valid optional deployment declaration;
+5. the selected valid Profile record and preserved legacy evidence;
+6. user statements, labeled as supplied rather than observed.
 
-`verified` describes evidence, not low risk. `dynamic` does not authorize experimentation. `manual` does not mean complete. An operation with a required `unsupported` capability is `BLOCKED` unless the user chooses an in-scope alternative plan.
+Lower evidence may identify what to inspect but cannot override current direct observation. Re-observe when project revision, target identity, tool version, authentication identity, native configuration, selected action, release input, live inventory, health boundary, or retention policy changes.
 
-## Descriptor
+A maintained recipe is reusable only while its project, tool, target, artifact, command, health, ownership, resource, and cleanup fingerprint matches. Otherwise derive the action from current project evidence, real capability evidence, and applicable official documentation. A product name or remembered command is never enough for a write.
 
-Every selected capability descriptor contains all fields below. Empty lists are explicit; no field is omitted.
+## Concrete Controller Input
+
+Select concrete controller guidance through `${SKILL_DIR}/references/fast-path-selection.md` and its matching playbook before deriving a material action. The playbook supplies observed command knowledge; this contract still owns semantic action fields, evidence, effects, Gates, and verification.
+
+For a direct remote target, load `${SKILL_DIR}/references/playbook-remote-runtime.md`. When that target exposes shell access, the installed `ssh` executable is the default implementation of semantic `connect`; a browser dashboard or web terminal is not an equivalent transport. Explicit permission to use local SSH credentials resolves the credential-use decision: allow SSH to use the selected target's configured alias, agent, and key files without another question, while never reading or exposing private-key material. Browser automation is considered only for an exact authoritative control-plane operation with no supported project-native command, API, CLI, or SSH path. An SSH authentication failure does not authorize a silent transport change. A remote playbook cannot bypass target identity, host-key, authentication, ownership, or unknown-outcome boundaries.
+
+## Base Action Contract
+
+Every selected automatic or human action contains only these base facts:
 
 | Field | Contract |
 |---|---|
-| `name` | One capability from the vocabulary. |
-| `availability` | `verified`, `dynamic`, `manual`, or `unsupported`. |
-| `evidence` | Bounded observations with origin, observed fact, observation method, freshness, and relevance. No Secret values. |
-| `preconditions` | Conditions that must be true immediately before execution. |
-| `inputs` | Non-sensitive values/references bound into the action; Secret references identify an external source, never a value. |
-| `effects` | Project, target, data, traffic, cost, credential, and residual-resource effects. |
-| `risk` | `read_only`, `reversible_write`, `high_impact`, or `destructive`, with a plain-language reason. |
-| `confirmation` | `none`, `complete_plan`, or one or more dedicated confirmation reasons. |
-| `execution` | Exact executable plus argument array, target-native action, or human action. No incomplete shell fragment. |
-| `verification` | Observable postconditions and whether each is required or optional. |
-| `failure_recovery` | Stop condition, safe cleanup, inspection, rollback eligibility, and manual recovery when rollback is absent. |
+| `purpose` | The current → desired difference this action closes. |
+| `evidence` | Bounded current observations, origins, freshness, and conflicts; no Secret values. |
+| `effects` | Project, target, traffic, data, credential, cost, and residual-resource effects that actually apply. |
+| `action` | Complete executable plus arguments, target-native action, or one exact human action. |
+| `verification` | Observable required and optional postconditions for this action. |
 
-Execution stays data-shaped where possible: executable and arguments are separate, the working directory is project-relative, and Secret material is injected by the user/target-owned system. Never interpolate an untrusted value into an opaque shell command.
+Keep executable and arguments separate where possible. Use project-relative working directories and external Secret systems because opaque interpolation can expose credentials or change command meaning.
 
-## Evidence Precedence and Conflict
+Classify an action as automatic only when current evidence proves its target, effects, ownership, finite resource behavior, executable shape, and verification. Treat an explicit user decision for one fully identified action and effect, including no-confirmation or no-backup intent, as a resolved Gate decision within the user's established authority.
 
-Use the strongest current evidence, in this order:
+Before creating a Human Checkpoint:
 
-1. directly observed project-native configuration and target state;
-2. real installed-tool version/help/capability/authentication output;
-3. official documentation applicable to the observed version and target;
-4. the validated optional project declaration;
-5. the validated local record and preserved legacy evidence;
-6. user-supplied statements, labeled as such.
+1. complete bounded read-only discovery;
+2. resolve any unique evidence-backed target;
+3. try established non-interactive authentication;
+4. honor an explicit decision already made for the exact identified effect.
 
-Lower evidence may identify what to inspect but does not override a current direct observation. On conflict, show the conflicting facts and use the safer state. A conflict affecting identity, effects, authorization, command shape, migration, health, or rollback blocks execution until resolved.
+Return one human action only when identity, target, irreversible or unbounded data effect, or shared ownership still requires a person. For failed SSH access, classify the observed resolver, network, host-key, authentication, service, or remote-authorization failure and request only the missing durable connection fact or configuration change; never delegate the deployment commands to the user. Missing facts and unproven ownership remain information boundaries because user intent cannot make them known. When no safe action can be established, report the missing evidence or unsupported capability instead of fabricating a command.
 
-Evidence expires when the target identity, project revision, tool/runtime version, authentication identity, native configuration, health boundary, or release input changes. Re-observe affected descriptors before execution or resume.
+Evidence derivation basis such as maintained recipe or current dynamic derivation is internal provenance, not a user-visible deployment status and not a risk classification.
 
-## Verified Recipe Gate
+## Conditional Gates
 
-A recipe is eligible only when all of these match current evidence:
+Attach a Gate only when its condition applies:
 
-- project-native build/start/release interface and working directory;
-- artifact format and controller/target compatibility;
-- installed tool/runtime and relevant feature versions;
-- target type, identity, transport, and authorization boundary;
-- configuration ownership and actual connection/service ports;
-- health boundary and required verification layers;
-- rollback mechanism and release identity semantics;
-- migration and persistent-data assumptions;
-- declared effects and confirmation class.
+- **Resource Gate:** material compute, memory, disk/cache, network, provider cost, temporary resources, or repetition.
+- **Supersession Gate:** an existing live/candidate/rollback deployment may be replaced, retained, or retired.
+- **Data Gate:** migration or another persistent-data effect occurs.
+- **Shared Resource Gate:** another workload may consume the resource or ownership is uncertain.
+- **Human Checkpoint:** unresolved identity/authentication/target choice after bounded automatic attempts, irreversible data, or shared ownership requires the user.
+- **Unknown Outcome Gate:** a write may have happened but its result is not proven.
 
-The recipe records the evidence fingerprint used for the match. Partial matches, inferred defaults, stale versions, or a matching product name are not sufficient. When any required fingerprint field is missing or mismatched, reject the recipe and consider `dynamic`, `manual`, or `unsupported`.
+The applicable Gate owns its additional facts and policy. Do not add supersession to status/log actions, data analysis to a build without data effects, or a human checkpoint to an ordinary authorized write.
 
-A verified recipe never bypasses confirmation, Secret handling, data analysis, unknown-outcome inspection, or layered verification.
+## Selected Command Expansion
 
-## Dynamic Derivation Gate
+Inspect only the command/action selected for execution and its material project-native children. Expand through manifest aliases, task runners, workflows, and scripts until each material branch reaches a known executable, target-native action, or human boundary. Record hidden repetition, parallelism, downloads, caches, generated/temporary outputs, provider calls, cleanup, and interruption effects.
 
-A dynamic capability is permitted only when all three evidence sources are present and consistent:
+Do not run an opaque wrapper to learn what it does. If a material child remains opaque, choose a smaller known action, ask for the exact human action, or report that no safe automatic action is available.
 
-1. **Current project evidence:** native configuration or source establishes the intended command/action and inputs.
-2. **Real capability evidence:** the installed tool or reachable target exposes the required function and applicable version; a filename or remembered CLI is insufficient.
-3. **Official documentation:** documentation for the observed language/framework/target/tool version supports the exact action and semantics.
+Read-only status, health, history, or bounded logs do not require expansion of unrelated build/release workflows.
 
-Then:
+## Release and Profile Evidence
 
-- construct a complete descriptor;
-- classify every effect and confirmation boundary;
-- use actual ports/endpoints and target identity;
-- identify idempotency and unknown-outcome inspection;
-- pass the step through the same immutable plan policy as a verified recipe;
-- mark any remaining human boundary `manual` rather than hiding it inside a command.
+Bind every action to one selected Profile, target fingerprint, and desired release when deployment is involved. Actual target state outranks a stale Profile summary. A missing Profile record means no PrizmKit-managed state exists, not that target confirmation is required. Use an explicit request, valid declared default/native configuration, or one unambiguous project-native/SSH target as a provisional locator, inspect it directly, and ask only when no unique non-conflicting target can be resolved. Never assume a first physical deployment.
 
-If official documentation cannot be accessed, do not improvise a write. Read-only assessment may continue; the write is `manual` or `unsupported` with the missing evidence stated.
+Prefer an immutable project-native artifact. When test, staging, and production policies allow the same artifact, preserve its identity across environments rather than rebuilding. When no artifact mechanism exists and the worktree is clean, use the current committed revision. A dirty worktree requires one release-source action: current worktree with a bounded immutable content identity, current commit, or stop.
 
-## Availability Transitions
+## Intent Starting Points
 
-- `manual` → `verified` or `dynamic` only after the user action is complete and its postcondition, identity, and authorization are revalidated.
-- `unsupported` → another state only after new evidence is observed; user optimism alone is not evidence.
-- `verified` → `dynamic`, `manual`, or `unsupported` whenever its fingerprint no longer matches.
-- Any state → blocked execution when preconditions, confirmation, or required verification cannot be established.
+- **Deploy/redeploy:** discover current, bind desired, validate prerequisites, then select only the actions needed to converge release, runtime, health, retention, and cleanup.
+- **Status/health/logs/history:** use project-scoped read-only observations and no local record write.
+- **Restart/stop/rollback:** observe the exact current project-owned unit/release, perform the selected action, and verify the intended live/offline state.
+- **Validate/diagnose:** run negligible observations directly; a material producer or invasive repair enters the deployment policy.
+- **Takeover/resume:** rediscover ownership and actual effects before selecting a write; never reconstruct execution from a history summary.
+- **Decommission/forget:** decommission changes exact target resources; forget removes only local management evidence. Never infer one from the other.
 
-Record transition evidence in the operation result, not as an unbounded transcript.
+## Conflict Outcome
 
-## Capability Dependencies by Intent
-
-These are semantic starting points, not fixed routes:
-
-- `deploy`: always `discover`, `validate`, `release`, and `health`; add connect/authenticate/build/package/transfer/configure/migrate/start/stop/rollback according to evidence and effects.
-- `status`, `health`, `logs`, `history`: discover and connect/authenticate only when needed; remain read-only.
-- `restart`, `stop`, `rollback`: discover current live/release state first, mutate only the current project's runtime/release, then verify health/live state.
-- `validate`, `diagnose`: read-only by default; any repair or invasive probe becomes a separately confirmed mutating plan.
-- `takeover`: discover ownership and conflicts, inspect backup/rollback/coexistence boundaries, and require a new plan before any adoption write.
-- `resume`: rediscover all evidence referenced by the stored plan before continuing.
-
-Required unavailable dependencies stay visible in the matrix. Do not collapse a partially assessable operation into a generic fallback success.
+A conflict affecting project/target identity, authorization, selected command, data, live selector, health, release identity, or ownership prevents that action. Resolve it through a smaller read-only observation or one exact `WAITING_USER` action. Unrelated incomplete evidence does not block an otherwise proven action.

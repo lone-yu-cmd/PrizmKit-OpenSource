@@ -1,40 +1,41 @@
 # Clarification Phase — Execution Guide
 
-Invoked automatically during `/prizmkit-plan` Phase 0 (specify) when `[NEEDS CLARIFICATION]` markers exist, or during Phase 1 (design) when data model ambiguities arise.
+Invoked automatically during `/prizmkit-plan` Phase 1 (specify) when `[NEEDS CLARIFICATION]` markers exist, or during Phase 2 (design) when data model ambiguities arise.
 
 ---
 
 ## Question Strategy
 
-**Ask one question at a time.** Batching questions produces lower-quality answers.
+Classify each uncertainty before asking:
 
-For each question:
-1. Cite the exact location in spec.md (e.g., "§Goals G-1 says..." or "§Scope says...")
-2. State what is ambiguous and why it matters for implementation
-3. Provide a **recommended answer** with rationale — gives the user a concrete starting point to accept, modify, or reject
+- **Consequential ambiguity** — different answers materially change the goal, external behavior, scope, compatibility, safety, cost, data, or an irreversible decision. Ask the user and keep `[NEEDS CLARIFICATION]` until resolved.
+- **Evidence-resolvable uncertainty** — project docs, source, schemas, or existing contracts determine the answer. Inspect the bounded evidence and record the confirmed fact instead of asking.
+- **Low-risk assumption** — the choice is local, reversible, and does not alter user-visible intent. Record the assumption and its verification point; let the user override it without blocking progress.
 
-**Prioritize by implementation impact** (highest first):
-1. Data model (entities, relationships, field types, constraints, naming) — **hardest to change after code is written**
-2. Functional scope boundaries
-3. UX flow and error handling
-4. Non-functional requirements (performance, security)
-5. Edge cases and integration points
+For each question or tightly related batch:
+1. Cite the exact location in `spec.md` (for example, "§Goals G-1" or "§Scope").
+2. State what is ambiguous, which outcomes differ, and why the decision is consequential.
+3. Provide an explicitly labeled **recommendation** with rationale when evidence supports one; it remains a recommendation until the user confirms it.
+4. Group questions that share one decision context. Ask sequentially only when one answer changes which later question is relevant.
+
+Prioritize by consequence and reversibility, not by a universal domain order. Data integrity, safety, public contracts, and destructive migrations are commonly high impact; a data-model, UX, performance, or integration detail is consequential only when its alternatives materially change the requirement.
 
 ## Update Discipline
 
-After **each** user answer:
-- Immediately update `spec.md` (do not batch at the end)
-- Remove the resolved `[NEEDS CLARIFICATION]` marker
-- Re-evaluate for new ambiguities exposed by the answer
+After each answer or related answer batch:
+- Update `spec.md` with the complete selected meaning, not an answer token or conversation reference.
+- Remove only the resolved `[NEEDS CLARIFICATION]` marker.
+- Reclassify newly exposed uncertainty as consequential, evidence-resolvable, or a low-risk assumption.
 
-## No Limits Policy
+## Convergence Policy
 
-**There is no cap on rounds or questions.** Keep asking until:
-- All `[NEEDS CLARIFICATION]` markers are removed, AND
-- No vague or underspecified areas remain, AND
-- You are fully confident about the requirements
+Use no arbitrary target number of questions. Clarification converges when:
+- no consequential `[NEEDS CLARIFICATION]` marker remains;
+- confirmed facts, recommendations, assumptions, and unknowns are not conflated;
+- unresolved low-risk assumptions are explicit and have a verification point; and
+- the acceptance criteria let a fresh implementation session determine completion.
 
-If the user's answer raises new questions — ask those too. If a previously-resolved item needs revisiting due to new context — go back.
+Do not keep questioning merely to reach subjective "full confidence" or specify low-level implementation choices that the plan can safely leave to implementation. If a user answer creates a new consequential conflict, surface that conflict and ask; otherwise preserve the uncertainty with its correct evidence status.
 
 ## Early Termination
 
@@ -62,6 +63,7 @@ If the user says "done", "stop", or "enough" — end immediately and output a su
 
 ## Guidelines
 
-- Stay at WHAT/WHY level — no implementation details (HOW) in spec
-- If an answer contradicts an existing requirement, surface the conflict and ask which takes precedence
-- If the user seems fatigued: "I have N more questions — continue now or later?" — but never silently stop with unresolved ambiguities
+- Stay at WHAT/WHY level — no implementation details (HOW) in spec.
+- If an answer contradicts an existing requirement, surface the conflict and ask which takes precedence.
+- Do not present a project default or general best practice as confirmed user intent.
+- If the user seems fatigued, summarize the remaining consequential decisions and offer to continue now or save them as explicit blockers; do not silently default them.

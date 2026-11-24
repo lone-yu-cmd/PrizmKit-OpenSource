@@ -1,6 +1,6 @@
 ---
 name: "prizmkit-workflow"
-description: "Coordinate one explicitly requested formal software requirement through the complete PrizmKit lifecycle from plan to confirmed commit. Use when the user invokes prizmkit-workflow or explicitly asks for the full six-stage lifecycle, a plan-to-commit workflow, or one formal requirement completed end to end. Do not trigger on generic build, implement, feature, bug, or refactor requests; those belong to the applicable individual skill or an external integration. (project)"
+description: "Coordinate a single formal software requirement end to end through PrizmKit's complete six-stage lifecycle from specification to a verified local commit. Use strictly when the user invokes /prizmkit-workflow or explicitly requests the full six-stage lifecycle, a plan-to-commit run, or 「跑完整六阶段流程」「从规划到提交一条龙」 for one requirement. Do not trigger on generic 'build', 'implement', 'add feature', or 'fix bug' requests, trivial direct edits, multi-requirement batches, first-time project setup (use prizmkit-init), standalone doc repair (use prizmkit-prizm-docs), or deployment (use prizmkit-deploy)."
 ---
 
 # PrizmKit Workflow
@@ -46,12 +46,20 @@ Accept:
 
 - `description`: the natural-language formal requirement;
 - `artifact_dir`: optional explicit requirement artifact root;
-- `execution_mode`: `interactive`; external headless automation must invoke atomic stages directly and use its Python runtime for commit execution;
+- `execution_mode`: `interactive`;
 - `resume`: optional workflow state path or requirement slug for recovery.
 
 If `description` is missing and no resumable workflow is supplied, ask for the requirement before invoking `prizmkit-plan`. External automation must invoke atomic stages directly with its own execution checkpoint rather than nesting this composite workflow.
 
 ## Core Orchestration Rules
+
+### 0.5. Lightweight Cold-Start Rules Preflight
+
+Before invoking `prizmkit-plan`, check whether the requirement clearly lands on one or two application layers (`frontend`, `backend`, `database`, or `mobile`) and whether each affected `.prizmkit/rules/<layer>-rules.md` already exists via exact path Read (never load all four files by default and do not depend on git tracking or glob):
+
+- Skip pure documentation, config-only, script, non-layer tasks, pure greenfield/empty repositories lacking manifests, toolchain configs, Prizm docs, or source evidence for the affected layer(s), and skip any layer whose `.prizmkit/rules/<layer>-rules.md` already exists (idempotent).
+- When one or two affected layer files are absent and verifiable repository evidence exists, read `${SKILL_DIR}/references/cold-start-rules.md` and follow its self-contained non-interactive procedure to generate a concise `Mode: cold-start-lightweight` `.prizmkit/rules/<layer>-rules.md` with verified stack summary, 5–10 high-signal `MUST`/`NEVER` rules, change boundaries, and an empty `## 5. Project-Evolved Rules` section, appending the matching `LAYER_RULES:` pointer only if `.prizmkit/prizm-docs/root.prizm` already exists.
+- Perform this preflight independently without depending on any external planning or orchestration Skill, without questionnaire pauses, and without altering the six-stage `workflow-state.json` schema.
 
 ### 1. Start with Plan
 
@@ -66,7 +74,6 @@ Once `prizmkit-plan` resolves an `artifact_dir`, capture it and pass the exact s
 ```text
 .prizmkit/specs/<requirement-slug>/
 .prizmkit/bugfix/<bug-id>/
-.prizmkit/refactor/<refactor-id>/
 ```
 
 Never select a different most-recent plan when resuming or handing off. Derive the workflow state path from the exact artifact-directory basename, validate its safe identity, and fail closed if an existing state path belongs to another artifact:
@@ -98,11 +105,11 @@ Expected transitions:
 | `prizmkit-code-review` | `PASS` plus valid `review-report.md` | `prizmkit-test` |
 | `prizmkit-test` | `TEST_PASS` plus a consistent report/result pair with `production_changed=false` | `prizmkit-retrospective` |
 | `prizmkit-retrospective` | `RETRO_COMPLETE` plus an artifact whose `outcome` and `result` agree | `prizmkit-committer` |
-| `prizmkit-committer` | `COMMITTED` after explicit interactive confirmation | end |
+| `prizmkit-committer` | `COMMITTED` after automatic direct-commit validation and verification | end |
 
 Before accepting a Test transition, require `production_changed` to be a boolean and agree between `test-report.md` and `test-result.json`. A passing result with `production_changed=true` follows the bounded production-repair route below and is not final Test authority for Retrospective.
 
-Before invoking `prizmkit-retrospective`, derive the exact changed project paths outside `.prizmkit/` and pass them as `change_paths` with a concise `change_summary`. Do not ask that atomic Skill to infer scope from this composite's state or earlier artifacts.
+Before invoking `prizmkit-retrospective`, pass `artifact_dir` and the exact changed project paths outside `.prizmkit/` as `change_paths` with a concise `change_summary` (allowing read-only inspection of `{artifact_dir}/{spec.md, plan.md, review-report.md, test-report.md}` alongside `change_paths` without inferring extra paths). After `prizmkit-retrospective` finishes, inspect `{artifact_dir}/retrospective-result.json` including any optional `rule_evolution` (`status`, `updated_paths`, `proposals`) and `protected_removals` summaries.
 
 `TEST_NOT_APPLICABLE` is not a valid lifecycle success. Lightweight changes must execute deterministic verification and return `TEST_PASS`.
 
@@ -115,7 +122,7 @@ The composite must not:
 - claim tests passed without a consistent `test-report.md` and terminal `test-result.json`;
 - reinterpret testing-domain results as runtime/session outcomes;
 - perform retrospective documentation changes itself;
-- stage or commit before `prizmkit-committer` completes the interactive preview and confirmation boundary;
+- stage or commit before `prizmkit-committer` completes final-workspace validation and enters its direct-commit boundary;
 - invoke `prizmkit-deploy` as a hidden seventh stage.
 
 ## Failure and Repair Routing
@@ -187,8 +194,6 @@ TEST_BLOCKED
   → stop with a deterministic prizmkit-test resume entry
 ```
 
-An external headless runtime may perform its own bounded environment recovery when invoking atomic stages. It does not invoke this interactive composite workflow or silently turn a blocked result into success.
-
 ### Repair Limit
 
 The outer orchestrator allows at most three automatic repair rounds. These are cross-stage rounds: one repair route from `implement` through all gates required by the repair scope.
@@ -199,7 +204,7 @@ repair_round: 0 → 1 → 2 → 3
 
 When the limit is reached:
 
-- set workflow status to `WORKFLOW_BLOCKED`;
+- set workflow `terminal_status` to `WORKFLOW_BLOCKED` (keeping `status=failed`);
 - preserve the latest reports and terminal results;
 - report completed rounds and unresolved cause;
 - report the exact skill, `artifact_dir`, and state path from which a user may resume after resolving the cause or explicitly authorizing another attempt;
@@ -207,19 +212,17 @@ When the limit is reached:
 
 The internal `prizmkit-code-review` limit of ten completed review rounds remains separate and does not increment `repair_round`.
 
-## Interactive Commit Boundary
+## Automatic Local Commit Boundary
 
-The composite reaches `/prizmkit-committer operation=interactive-commit` but must not silently create a Git commit.
+The composite reaches `/prizmkit-committer operation=interactive-commit`, which automatically creates the validated local commit without another user-confirmation pause.
 
-The composite must validate all prior stage artifacts, derive exact non-`.prizmkit/` source-change paths for retrospective input, and validate its result. It then assembles one exact interactive `intended_paths` manifest from every final Git-visible requirement output, regardless of whether a justified path is under `.prizmkit/**`. Ignored paths remain naturally absent. Prizm documentation has no separate commit-ownership or retrospective-evidence admission rule.
+The composite must validate all prior stage artifacts, derive exact non-`.prizmkit/` source-change paths for retrospective input, and validate its result. Code Review and Test must have treated the complete behavior-affecting Git-visible workspace as their final scope, including correct changes that predated this implementation session or live in framework, generated, instruction, lock, or host-support namespaces. If production behavior changes after those final gates, re-enter Review/Test rather than carrying stale authority into Committer.
 
-`.prizmkit/**` remains the framework capability boundary and ordinary Code Review black box, but project Git tracking is independent. The composite must not force-add a framework path, modify or interpret ignore policy, broadly stage, or reject a Git-visible intended path solely by directory name. Exact Runtime request/checkpoint/state and installed Runtime/host payloads remain outside the manifest because of their semantic support/bookkeeping role, not a blanket framework-directory rule. Global Secret checks apply equally to every intended path.
+Invoke Committer with the same `artifact_dir`, exact `evidence_paths`, `operation=interactive-commit`, and `causal_bookkeeping_path` equal to this workflow's exact state path. Do not assemble or pass `intended_paths`, support-path admission records, namespace classifications, or ordinary content exclusions. Committer inventories and validates the complete current Git-visible workspace, reports the candidate and message, revalidates immediately before mutation, and then stages, creates, and verifies the local commit without asking the user to continue. A non-clean starting checkout is not a blocker when the combined final content is correct and validated.
 
-For each explicit host/platform support path, select and execute its applicable semantic contract before invoking Committer: instruction files require readable structure, resolvable project references, consistency with the exact requirement and applicable project conventions, and Secret scanning; lockfiles require parse/schema checks plus owning-installer or deterministic-regeneration parity; any other support class requires an exact project-native semantic validator named by the spec/plan. User confirmation alone is not support validation. A path is not host support merely because it is under `.prizmkit/**`.
+Ignored paths remain naturally absent, stay local, and never block or require force-add. Global Secret, sensitive-content, merge-state, evidence-freshness, and content-correctness checks apply to every Git-visible candidate without provenance exceptions. The exact `.prizmkit/state/workflows/<requirement-identity>.json` remains local during the direct commit because this coordinator must finalize it after Committer returns. Exact active Runtime request/checkpoint and post-commit receipt writes follow the same causal rule in automation; no broader or caller-selected exclusion is allowed.
 
-Invoke Committer with the same `artifact_dir`, exact `evidence_paths`, exact caller-state/bookkeeping paths in `excluded_paths`, exact `intended_paths`, conditional one-to-one host `support_validation_evidence`, and `operation=interactive-commit`. Committer validates the exact manifest and staged-set equality, presents it, waits for confirmation, and creates it only after approval.
-
-External headless orchestration supplies explicit readiness evidence to `operation=prepare-runtime-commit`, maps `COMMIT_REQUEST_READY` to its own pending state, and lets Python Runtime validate and execute the request. Safe Git-visible `.prizmkit/**` task output may appear in Runtime `intended_paths`; exact Runtime bookkeeping/support, Secrets, unrelated paths, and ignored paths do not. Remote publication remains separate.
+Remote publication remains separate.
 
 ## Automatic Handoff and Manual Fallback
 
@@ -256,7 +259,7 @@ On resume:
 At successful completion, report:
 
 ```text
-WORKFLOW_COMPLETE
+WORKFLOW_COMPLETED
 artifact_dir: <path>
 stages:
   - status=completed, stage_result=PLAN_READY
@@ -265,12 +268,15 @@ stages:
   - status=completed, stage_result=TEST_PASS
   - status=completed, stage_result=RETRO_COMPLETE (result=DOCS_UPDATED | NO_DOC_CHANGE)
   - status=completed, stage_result=COMMITTED
+rule_evolution: NO_RULE_CHANGE | RULES_UPDATED (<paths>) | RULES_PROPOSED (<N> pending confirmation; see <artifact_dir>/retrospective-result.json)
 commit: <hash>
 push: not performed automatically
 next_action: invoke /prizmkit-deploy separately if deployment is needed
 ```
 
-If the user declines interactive commit confirmation, preserve the committer stage as pending or in progress without a workflow `stage_result`, report the atomic operation result `COMMIT_DECLINED`, and provide the exact `/prizmkit-committer operation=interactive-commit` resume entry. `COMMIT_PENDING` is reserved for a validated Runtime commit request and must not represent an interactive decline.
+When `{artifact_dir}/retrospective-result.json` reports `rule_evolution.status = "RULES_PROPOSED"`, include the `rule_evolution` line above and explicitly list each proposed item (`target_path`, `clause`, `reason`) plus `{artifact_dir}/retrospective-result.json` in the completion report so pending rule confirmations are never hidden.
+
+There is no confirmation-decline state for direct local commit. If Committer returns `COMMIT_BLOCKED`, preserve the committer stage as incomplete with the exact safety, evidence, coherence, or Git blocker and the `/prizmkit-committer operation=interactive-commit` resume entry. `COMMIT_PENDING` remains reserved for a validated Runtime commit request.
 
 If blocked, report:
 

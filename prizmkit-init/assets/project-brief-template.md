@@ -14,7 +14,7 @@
 [ ] Core product idea or constraint
 [ ] Another product idea
 [ ] Third idea — one sentence, no sub-bullets
-[x] Already implemented feature -> src/feature/, src/utils/helper.ts
+[x] Already implemented feature -> src/feature/ — inspect core entry point; src/utils/helper.ts — inspect shared helpers
 ```
 
 ## Rules
@@ -27,8 +27,8 @@
 6. **Completion marking** (mandatory): When a brief item is implemented:
    - Change `[ ]` to `[x]`
    - Append `->` followed by the **key file or directory paths** that implement it
-   - List the most important 1-3 paths only (entry point, core module, or directory) — not every touched file
-   - Example: `[x] User authentication with OAuth -> src/auth/, src/middleware/auth.ts`
+   - List the most important 1-3 paths only (entry point, core module, or directory) and purpose-tag each path (`path — what to inspect`) — not every touched file
+   - Example: `[x] User authentication uses organization-scoped OAuth -> src/auth/ — inspect provider/session ownership; src/middleware/auth.ts — inspect request authorization`
    - This lets future AI sessions instantly locate the implementation without re-scanning
 
 ## Brownfield Init

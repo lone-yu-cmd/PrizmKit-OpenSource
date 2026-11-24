@@ -18,7 +18,7 @@ business capability or acceptance criterion
 └── callers, consumers, shared contracts, and shared state
 ```
 
-Changed lines locate possible impact. They do not define completeness.
+Changed lines locate possible impact. They do not define completeness. When the caller intends to commit a combined workspace, every behavior-affecting Git-visible change belongs to this scope regardless of whether it predates the active requirement or resides in product, framework, generated, instruction, lock, or host-support paths. Ignored content remains absent.
 
 ## Affected Business Module
 
@@ -238,3 +238,9 @@ Coverage is complete enough for `TEST_PASS` only when:
 14. no mutation follows final review and execution.
 
 Absolute completeness cannot be guaranteed. State remaining informational risks honestly without presenting them as proven behavior.
+
+## Material Resource Lifecycle
+
+Test execution, repair, and final regression can create or enlarge material resources beyond the source tree: generated build output, container images, compiler and package caches, temporary runtimes, isolated services, databases, coverage artifacts, and failed candidates. A green native command and an empty process inventory do not prove the material postcondition.
+
+> Before running any selected action that may create or enlarge material resources, inspect the action and its material project-native children to identify every generated output, cache, runtime, service, artifact, candidate, persistent dependency, shared resource, and indirect producer effect. For each result, determine from current evidence whether it is a required deliverable, a useful and bounded reusable result, a persistent or shared resource outside cleanup ownership, or an exact project-owned temporary, failed, superseded, duplicate, or obsolete result. Reuse valid outputs and treat all retries and repairs as one operation so repeated execution does not accumulate retained copies. After success, failure, cancellation, timeout, or interruption, re-observe actual state, remove every safely owned result that should not remain, preserve persistent, shared, and unproven resources, and verify the complete residual state across all resource classes. Never infer complete cleanup from one empty runtime inventory, never use broad cleanup to manufacture capacity, and never report success while an unintended or unbounded material residual remains.

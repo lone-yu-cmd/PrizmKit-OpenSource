@@ -4,7 +4,7 @@
 
 Run this local planning-quality gate after `spec.md` and `plan.md` are drafted or updated, before returning `PLAN_READY`.
 
-This is not a separate skill and it does not use a Critic agent. It is the mandatory Main-Agent baseline executed inside `prizmkit-plan` to improve the planning artifacts only. Its maximum of two local rounds remains independent of the optional Reviewer described in `independent-plan-review.md`.
+This mandatory Main-Agent baseline runs inside `prizmkit-plan` to improve the planning artifacts only. Its maximum of two local rounds remains independent of the optional Reviewer described in `independent-plan-review.md`.
 
 ## Non-Goals
 
@@ -13,7 +13,6 @@ Do not do any of the following from this guide:
 - Start implementation or edit product/source code.
 - Run tests, builds, lint, or package commands.
 - Start implementation or any other execution process.
-- Spawn or require a Critic agent inside this Main-Agent loop. The separate optional independent review is considered only after this loop converges and only through `independent-plan-review.md`.
 - Create a separate review-loop skill.
 - Expand scope beyond improving `spec.md` and `plan.md`.
 
@@ -31,13 +30,16 @@ Review both artifacts against these dimensions:
 
 | Dimension | Check |
 |---|---|
-| Ambiguity | Requirements, scope, terms, or expected behavior are unclear or internally inconsistent. |
+| Intent fidelity | Goals, success outcomes, scope, non-goals, and constraint precedence preserve confirmed user meaning instead of substituting AI preferences or generic best practices. |
+| Evidence status | Confirmed facts, evidence-backed inferences, recommendations, assumptions, and unknowns remain distinct; consequential choices are not silently defaulted. |
+| Ambiguity | Consequential requirements, scope, terms, or expected behavior are unclear or internally inconsistent; low-risk reversible assumptions are explicit rather than over-questioned. |
 | Acceptance criteria completeness | Each goal has verifiable acceptance criteria; edge/error cases are included when meaningful. |
 | Missing constraints | Security, data, compatibility, performance, platform, deployment, migration, or non-goal constraints are absent where relevant. |
 | Task ordering errors | Tasks are sequenced before their prerequisites, checkpoints are misplaced, or dependency order is unsafe. |
 | Dependency assumptions | The plan assumes missing APIs, schemas, files, services, packages, auth, environment variables, or generated artifacts without evidence. |
 | Scope drift | The plan adds unrelated work, backlog items, nice-to-haves, or implementation beyond the spec. |
-| Overengineering | The plan introduces abstractions, services, agents, workflows, data stores, or cross-module rewrites that the spec does not justify. |
+| Overengineering | The plan introduces abstractions, services, agents, workflows, data stores, cross-module rewrites, or speculative future work that no goal, confirmed constraint, existing contract, or evidenced risk justifies. |
+| Decision traceability | Every design element has a justified source and every goal maps to observable completion evidence; material alternatives are compared only when genuine viable paths exist. |
 | Implementation readiness | Tasks are actionable, file-scoped when possible, testable, and resumable; blockers are explicit. |
 | Source-reading overhead | The implementation plan avoids broad rereads and identifies the minimum context/files needed for execution. |
 
@@ -84,11 +86,12 @@ Optional findings do not block planning completion.
 3. Apply fixes directly to `spec.md` and/or `plan.md` for:
    - every `BLOCKER` that can be resolved from existing task context;
    - every `SHOULD_FIX` that is accepted as aligned with the user's intent.
-4. Do not apply `OPTIONAL` findings unless they clearly improve readiness without expanding scope.
-5. If any fixes were applied, rerun this review once.
-6. Stop after at most 2 total review rounds.
-7. If unresolved `BLOCKER` findings remain after the final round, stop planning and ask targeted clarification questions. Do not escalate from this loop to a Critic agent or treat independent review as blocker recovery.
-8. If no unresolved blockers remain, report that the mandatory Main-Agent planning quality gate passed and hand off to the optional independent Plan review boundary in `independent-plan-review.md`.
+4. Do not apply `OPTIONAL` findings unless they clearly improve readiness without expanding scope. `OPTIONAL` findings never trigger a second review round on their own.
+5. **Decision Anchoring**: once a `BLOCKER` or `SHOULD_FIX` is repaired in Round 1, keep that design choice anchored in Round 2; do not oscillate to an alternative equivalent design unless Round 2 proves the fix still violates a confirmed goal, constraint, or contract.
+6. If any `BLOCKER` or accepted `SHOULD_FIX` fixes were applied, rerun this review once.
+7. Stop after at most 2 total review rounds.
+8. If unresolved `BLOCKER` findings remain after the final round, stop planning and ask targeted clarification questions. Do not treat independent review as blocker recovery.
+9. If no unresolved blockers remain, report that the mandatory Main-Agent planning quality gate passed and proceed to the optional independent Plan review boundary in `independent-plan-review.md`.
 
 ## Output Summary
 
