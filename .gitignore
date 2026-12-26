@@ -4,8 +4,12 @@ __pycache__/
 *$py.class
 
 # Test and local runtime artifacts
-.prizmkit/state/
-.prizmkit/test/evidence/
+# PrizmKit
+.prizmkit/*
+!.prizmkit/prizm-docs/
+!.prizmkit/rules/
+.prizmkit/rules/builtin/
+!.prizmkit/project-brief.md
 
 # Local environment and secrets
 .env
