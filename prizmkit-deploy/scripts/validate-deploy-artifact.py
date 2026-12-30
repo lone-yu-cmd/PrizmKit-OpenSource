@@ -680,7 +680,18 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _configure_stdio()
     args = _parser().parse_args(argv)
     data, load_errors = _load_json(args.path)
     schema = _load_schema(args.kind)
