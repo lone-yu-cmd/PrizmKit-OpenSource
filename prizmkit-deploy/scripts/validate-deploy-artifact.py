@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import stat
 import sys
@@ -123,7 +124,7 @@ def _load_json(path: Path) -> tuple[Any | None, list[dict[str, str]]]:
     if metadata.st_size > MAX_INPUT_BYTES:
         return None, [{"code": "INPUT_TOO_LARGE", "path": "$"}]
     try:
-        content = path.read_text(encoding="utf-8")
+        content = path.read_text(encoding="utf-8-sig")
         return json.loads(
             content,
             object_pairs_hook=_strict_object,
@@ -465,6 +466,23 @@ def _check_forbidden_fields(value: Any, errors: ErrorCollector) -> None:
             )
 
 
+def _actual_entry_name(input_path: Path) -> str:
+    name = input_path.name
+    if not name:
+        return name
+    try:
+        entries = os.listdir(input_path.parent)
+    except OSError:
+        return name
+    if name in entries:
+        return name
+    lowered = name.casefold()
+    for entry in entries:
+        if entry.casefold() == lowered:
+            return entry
+    return name
+
+
 def _check_profile_file_identity(
     value: Any, input_path: Path, errors: ErrorCollector
 ) -> None:
@@ -472,8 +490,13 @@ def _check_profile_file_identity(
         return
     profile = value.get("profile")
     profile_id = profile.get("id") if isinstance(profile, Mapping) else None
-    if isinstance(profile_id, str) and input_path.name != f"{profile_id}.json":
-        errors.add("PROFILE_FILE_ID_MISMATCH", "$.profile.id")
+    if isinstance(profile_id, str):
+        expected_name = f"{profile_id}.json"
+        if (
+            input_path.name != expected_name
+            or _actual_entry_name(input_path) != expected_name
+        ):
+            errors.add("PROFILE_FILE_ID_MISMATCH", "$.profile.id")
 
 
 def _unique_identities(

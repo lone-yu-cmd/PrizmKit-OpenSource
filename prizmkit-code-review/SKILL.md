@@ -192,3 +192,7 @@ Return only review-stage outputs:
 - finding counts, repair verification, and concrete remaining findings.
 
 Return only the listed review outputs. Do not invoke another Skill.
+
+## Skill Design Maintenance
+
+Only when reviewing, optimizing, or modifying this skill (do not load during ordinary code-review runs), read `${SKILL_DIR}/design.md` before and after changes to stay aligned with its design boundaries.

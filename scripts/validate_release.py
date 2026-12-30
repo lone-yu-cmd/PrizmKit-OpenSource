@@ -41,7 +41,7 @@ FORBIDDEN_SKILL_DEPENDENCIES = (
     "feature-workflow",
     "dev-pipeline/",
 )
-SKILL_DIR_REFERENCE = re.compile(r"\$\{SKILL_DIR\}/([^\s`)>\]}]+)")
+SKILL_DIR_REFERENCE = re.compile(r"""\$\{SKILL_DIR\}/([^\s`'")>\]}]+)""")
 FRONTMATTER = re.compile(r"\A---\n(?P<body>.*?)\n---\n", re.DOTALL)
 
 
@@ -67,7 +67,14 @@ def read(path: Path) -> str:
 
 
 def parse_frontmatter(path: Path, validation: Validation) -> dict[str, str]:
-    match = FRONTMATTER.match(read(path))
+    text = read(path)
+    if text.startswith("\ufeff"):
+        validation.check(
+            False,
+            f"valid frontmatter (unexpected UTF-8 BOM): {path.relative_to(ROOT)}",
+        )
+        return {}
+    match = FRONTMATTER.match(text)
     validation.check(match is not None, f"valid frontmatter: {path.relative_to(ROOT)}")
     if not match:
         return {}
@@ -210,7 +217,18 @@ def validate_generated_files(validation: Validation) -> None:
         validation.errors.append(f"generated file must not ship: {path.relative_to(ROOT)}")
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main() -> int:
+    _configure_stdio()
     validation = Validation()
     skill_files = validate_skill_inventory(validation)
     validate_local_references(validation)
