@@ -11,7 +11,7 @@ PrizmKit-OpenSource/
 │   ├── assets/
 │   ├── references/
 │   ├── scripts/
-│   └── tests/
+│   └── tests/        # optional skill-local tests
 ├── README.md
 ├── README.zh-CN.md
 ├── WORKFLOW-STATE.md
@@ -59,19 +59,24 @@ Platform names may appear as non-exhaustive examples.
 
 ## Validation
 
-Run:
+Run the release validator with a compatible Python 3 interpreter (`python -B` or `py -3 -B` on Windows; `python3 -B` on macOS/Linux). Passing `-B` prevents Python from creating `__pycache__` bytecode files, which the release validator rejects:
 
 ```bash
-python3 scripts/validate_release.py
+# macOS / Linux
+python3 -B scripts/validate_release.py
+
+# Windows (PowerShell / cmd.exe)
+python -B scripts/validate_release.py
 ```
 
-Then run the skill-specific Python tests:
+If you add or update skill-local Python tests under `<skill-name>/tests/`, run them with double quotes around the file pattern so the command works identically in POSIX shells, PowerShell, and Windows `cmd.exe`:
 
 ```bash
-python3 -m unittest discover -s prizmkit-code-review/tests -p 'test_*.py'
+# Replace <python3> with your platform Python 3 command (e.g. python3, python, or py -3)
+<python3> -B -m unittest discover -s <skill-name>/tests -p "test_*.py"
 ```
 
-`prizmkit-test` scripts also have project-specific evidence behavior; validate them through the release validator and any test suite added under that skill.
+When modifying bundled scripts (`prizmkit-code-review/scripts/render_review_report.py` or `prizmkit-deploy/scripts/validate-deploy-artifact.py`), verify their CLI contracts in a temporary directory outside the repository so no untracked files or bytecode caches remain in the working tree.
 
 ## Pull Requests
 

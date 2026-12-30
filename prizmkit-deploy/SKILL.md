@@ -65,7 +65,7 @@ A missing Profile record means only that PrizmKit has not recorded this location
 
 Keep actual IP addresses, URLs, credentials, and dynamic endpoints out of Profile IDs and filenames. Use non-sensitive target references and fingerprints inside managed objects. File count grows only with declared environments, never with deployments, releases, phases, capabilities, history entries, or recovery events.
 
-Validate either managed artifact through one read-only entry point: `python3 ${SKILL_DIR}/scripts/validate-deploy-artifact.py --kind <declaration|record> <path>`.
+Validate either managed artifact through one read-only entry point using a compatible Python 3 interpreter resolved through the current Host's executable capability (do not require one operating-system-specific command name): `<resolved Python 3 interpreter> "${SKILL_DIR}/scripts/validate-deploy-artifact.py" --kind <declaration|record> "<path>"`.
 
 The validator loads the matching shipped JSON Schema, applies structural and semantic checks, and for a Profile record requires `<path>` to end in `<profile.id>.json`. Use managed fields only when validation passes. On failure, preserve the rejected candidate and actual target state; never replay or roll back deployment work merely to repair a record. Profile record writes are part of the standard deploy envelope. Modifying the optional version-controlled declaration remains an explicit project-file request.
 
@@ -199,3 +199,4 @@ Load only the branch needed now. The controller branch and matching playbook are
 - declaration read/write → `${SKILL_DIR}/references/deployment-declaration-schema.json` through the single artifact validator
 - existing legacy evidence → `${SKILL_DIR}/references/legacy-migration.md`
 - an explicitly requested real external-resource test rather than an ordinary selected-environment deployment → `${SKILL_DIR}/references/real-resource-test-policy.md`
+- reviewing, optimizing, or modifying this skill (do not load during ordinary deployment runs) → `${SKILL_DIR}/design.md`

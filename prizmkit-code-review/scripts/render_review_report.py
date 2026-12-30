@@ -100,14 +100,15 @@ def _ensure_unique_independent_response(path: Path, response: int) -> None:
 
 
 def _append_section(path: Path, section: str) -> None:
-    with path.open("a", encoding="utf-8") as report:
+    with path.open("a", encoding="utf-8", newline="\n") as report:
         report.write(section.rstrip() + "\n\n")
 
 
 def initialize_report(path: Path) -> None:
     """Start a new execution and remove stale prior execution content."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"# Review Report\n\n{STATUS_IN_PROGRESS}\n\n", encoding="utf-8")
+    with path.open("w", encoding="utf-8", newline="\n") as report:
+        report.write(f"# Review Report\n\n{STATUS_IN_PROGRESS}\n\n")
 
 
 def _render_event(data: dict[str, Any]) -> str:
@@ -366,12 +367,21 @@ def append_final_result(path: Path, data: Any) -> None:
     if updated and not updated.endswith("\n"):
         updated += "\n"
     updated += section.rstrip() + "\n\n"
-    path.write_text(updated, encoding="utf-8")
+    with path.open("w", encoding="utf-8", newline="\n") as report:
+        report.write(updated)
 
 
 def _read_json_input() -> Any:
+    buf = getattr(sys.stdin, "buffer", None)
+    if buf is not None:
+        try:
+            raw_text = buf.read().decode("utf-8-sig")
+        except UnicodeError as error:
+            raise ReportStateError(f"invalid UTF-8 input: {error}") from error
+    else:
+        raw_text = sys.stdin.read().lstrip("\ufeff")
     try:
-        return json.loads(sys.stdin.read())
+        return json.loads(raw_text)
     except json.JSONDecodeError as error:
         raise ReportStateError(f"invalid JSON input: {error}") from error
 
@@ -411,7 +421,7 @@ def main() -> int:
             append_event(args.report, _read_json_input())
         else:
             append_final_result(args.report, _read_json_input())
-    except (OSError, ReportStateError, KeyError) as error:
+    except (OSError, ReportStateError, KeyError, UnicodeError) as error:
         print(json.dumps({"error": str(error)}, sort_keys=True))
         return 1
     return 0
